@@ -136,4 +136,11 @@ describe('Utility abilities with no damage-calc impact', () => {
   it('Spicy Spray does not change incoming damage (burn is applied after the hit)', () => {
     expect(abilityRatio('defender', 'Spicy Spray', 'grass', mon(null, 'A', 'normal'), 'Body Slam')).toBe(1)
   })
+
+  // Premium Grade (Mega Tatsugiri, Reg M-D) is +1 SpA on entering battle. @smogon/calc 0.12.0
+  // does not know it, so the user sets the +1 in the stat stages. If an upgrade starts applying
+  // it, this fails: then check the app is not also asking for the manual +1.
+  it('Premium Grade does not boost a special move by itself (the +1 SpA is a manual stage)', () => {
+    expect(abilityRatio('attacker', 'Premium Grade', 'dragon', mon(null, 'D', 'normal'), 'Draco Meteor')).toBe(1)
+  })
 })

@@ -74,6 +74,66 @@ describe('Regulation M-C', () => {
   })
 })
 
+describe('Regulation M-D', () => {
+  const legalIds = (name: string) => new Set(q(`SELECT fp.pokemon_id FROM format_pokemon fp
+    JOIN formats f ON f.id = fp.format_id WHERE f.name = '${name}'`).map(([id]) => id as number))
+
+  it('contains all of M-C plus the 9 announced rows (Tatsugiri and Mega Tatsugiri are three forms each)', () => {
+    const mc = legalIds('Regulation M-C')
+    const md = legalIds('Regulation M-D')
+    expect(md.size).toBe(mc.size + 9)
+    for (const id of mc) expect(md.has(id)).toBe(true)
+  })
+
+  it('gives the Droopy and Stretchy Tatsugiri a dex entry with abilities and moves', () => {
+    const rows = q(`SELECT p.identifier,
+        (SELECT COUNT(*) FROM pokemon_abilities pa WHERE pa.pokemon_id = p.id),
+        (SELECT COUNT(*) FROM pokemon_moves pm WHERE pm.pokemon_id = p.id)
+      FROM pokemon p WHERE p.identifier IN ('tatsugiri-droopy', 'tatsugiri-stretchy') ORDER BY p.identifier`)
+    expect(rows.map(([id]) => id)).toEqual(['tatsugiri-droopy', 'tatsugiri-stretchy'])
+    for (const [, abilities, moves] of rows) {
+      expect(abilities).toBeGreaterThan(0)
+      expect(moves).toBeGreaterThan(0)
+    }
+  })
+
+  it('gives Mega Heatran Water Compaction and every Mega Tatsugiri the new Premium Grade', () => {
+    const rows = q(`SELECT p.identifier, a.name_en, a.name_zh FROM pokemon_abilities pa
+      JOIN abilities a ON a.id = pa.ability_id JOIN pokemon p ON p.id = pa.pokemon_id
+      WHERE p.identifier IN ('heatran-mega', 'tatsugiri-curly-mega', 'tatsugiri-droopy-mega',
+        'tatsugiri-stretchy-mega') ORDER BY p.identifier`)
+    expect(rows).toEqual([
+      ['heatran-mega', 'Water Compaction', '遇水凝固'],
+      ['tatsugiri-curly-mega', 'Premium Grade', '特上'],
+      ['tatsugiri-droopy-mega', 'Premium Grade', '特上'],
+      ['tatsugiri-stretchy-mega', 'Premium Grade', '特上'],
+    ])
+  })
+})
+
+describe('Patch 1.3.0 balance changes', () => {
+  it('raises the five moves to their new accuracy', () => {
+    const rows = q(`SELECT identifier, accuracy FROM moves WHERE identifier IN
+      ('screech', 'rock-slide', 'steel-wing', 'metal-sound', 'frost-breath') ORDER BY identifier`)
+    expect(rows).toEqual([
+      ['frost-breath', 100], ['metal-sound', 100], ['rock-slide', 95], ['screech', 100], ['steel-wing', 100],
+    ])
+  })
+
+  it('teaches the added moves, including every Rotom form', () => {
+    const learns = (pokemon: string, move: string) => q(`SELECT COUNT(*) FROM pokemon_moves pm
+      JOIN pokemon p ON p.id = pm.pokemon_id JOIN moves m ON m.id = pm.move_id
+      WHERE p.identifier = '${pokemon}' AND m.identifier = '${move}'`)[0][0]
+    const added: [string, string][] = [
+      ...['mawile', 'rotom-heat', 'rotom-wash', 'rotom-frost', 'rotom-fan', 'rotom-mow', 'liepard',
+        'musharna', 'audino', 'cofagrigus', 'slurpuff', 'drampa', 'annihilape'].map((p): [string, string] => [p, 'psych-up']),
+      ['emboar', 'slack-off'], ['hydreigon', 'roost'], ['emolga', 'tailwind'],
+      ...['vaporeon', 'jolteon', 'flareon', 'espeon', 'umbreon', 'leafeon', 'glaceon'].map((p): [string, string] => [p, 'play-rough']),
+    ]
+    for (const [pokemon, move] of added) expect(learns(pokemon, move), `${pokemon} ${move}`).toBe(1)
+  })
+})
+
 // Mega Raichu Y is a Champions-original Mega @smogon/calc has NO species data for, so these
 // tests prove the dataset's Mega stats flow through the Spec-1 base-stat override path.
 // (External ChampDex %-parity is a manual cross-check, as in Spec 1; engine↔ChampDex parity
@@ -109,5 +169,22 @@ describe('Champions Mega flows into the engine', () => {
     const megaDmg = (calculateSmogonDamage(mega, defender, move, field).damage as number[])[0]
     const baseDmg = (calculateSmogonDamage(base, defender, move, field).damage as number[])[0]
     expect(megaDmg).toBeGreaterThan(baseDmg)
+  })
+
+  it('Knock Off is not boosted against any Tatsugiri holding Tatsugirinite (Mega Stones cannot be knocked off)', () => {
+    const names = q(`SELECT p.name_en, p.base_hp, p.base_defense FROM pokemon p
+      JOIN format_pokemon fp ON fp.pokemon_id = p.id JOIN formats f ON f.id = fp.format_id
+      WHERE f.name = 'Regulation M-D' AND p.identifier LIKE 'tatsugiri-%' ORDER BY p.id`)
+    expect(names).toHaveLength(6)
+    const attacker = mapToSmogonPokemon(stateFor(), 'TestDummy', 'dark', null)
+    const move = mapToSmogonMove('Knock Off', false)
+    const field = mapToSmogonField('None', false, false, false, false, 'None', false, {}, {})
+    for (const [name, hp, def] of names) {
+      const target = (item: string | null) => mapToSmogonPokemon(
+        stateFor({ baseHp: hp, baseDef: def, item }), name as string, 'dragon', 'water')
+      const dmg = (item: string | null) =>
+        (calculateSmogonDamage(attacker, target(item), move, field).damage as number[])[0]
+      expect(dmg('Tatsugirinite'), name as string).toBe(dmg(null))
+    }
   })
 })
