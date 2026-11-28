@@ -8,7 +8,7 @@ this file names the concepts those specs talk about, so code and conversation us
 ### Regulation
 
 The ranked-battle ruleset the whole app is scoped to, named the way the game names it:
-**Regulation M-C**. A Regulation runs for a few months and spans several ranked **seasons**,
+**Regulation M-D**. A Regulation runs for a few months and spans several ranked **seasons**,
 which the app does not model.
 
 A Pokémon is **legal** in a Regulation or it is not. Every list of Pokémon the app offers — the
