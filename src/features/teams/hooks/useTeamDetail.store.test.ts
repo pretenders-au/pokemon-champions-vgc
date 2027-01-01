@@ -39,6 +39,7 @@ const hears = () => settled(async () => { window.dispatchEvent(new StorageEvent(
 
 describe('useTeamDetail — the same team open in two tabs', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
     pokedex.file = Promise.resolve();
     vi.stubGlobal('confirm', () => true);
@@ -98,6 +99,20 @@ describe('useTeamDetail — the same team open in two tabs', () => {
     vi.stubGlobal('confirm', () => false);
     await importing();
     expect(corrections).toHaveBeenCalledOnce(); // nothing was imported
+    window.removeEventListener('showdown-imported', onImported);
+  });
+
+  it('an import that cannot be stored says that, and not what it assumed', async () => {
+    const onImported = vi.fn();
+    window.addEventListener('showdown-imported', onImported);
+    const { result, shown } = await open(mon(279));
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    await settled(() => result.current.handleImportTeamShowdown(parseShowdownTeam('Charzard\n\nGarchomp')));
+    expect(alert).toHaveBeenCalledTimes(1);
+    await settled(() => result.current.handleImportSingleShowdown(parseShowdownSet('Charzard')!));
+    expect(alert).toHaveBeenCalledTimes(2);
+    expect(onImported).not.toHaveBeenCalled();
+    expect(shown()).toEqual([279]);
     window.removeEventListener('showdown-imported', onImported);
   });
 

@@ -6,6 +6,19 @@ import { useStorageChange } from '@/hooks/useStorageChange';
 
 export type { Team, TeamMember, TeamWithMembers } from '@/db/repositories/team.repo';
 
+/**
+ * Says so when a change cannot be stored. The screen hears of it too, so that it keeps what was entered.
+ * Android shows no alert in the floating window, which has a message of its own.
+ */
+const stored = async <T>(change: Promise<T>): Promise<T> => {
+  try {
+    return await change;
+  } catch (err) {
+    alert('Your change was not saved. Storage may be full or blocked. Free up some space and try again.');
+    throw err;
+  }
+};
+
 export const useTeams = () => {
   const [allTeams, setAllTeams] = useState<TeamWithMembers[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,21 +40,21 @@ export const useTeams = () => {
   }, []);
 
   const createTeam = useCallback(async (name: string, members: PokemonConfig[] = []) => {
-    const newTeamId = await teamRepository.createTeam(name, members);
+    const newTeamId = await stored(teamRepository.createTeam(name, members));
     await fetchTeams();
     return newTeamId;
   }, [fetchTeams]);
 
   /** Says whether it was saved. */
   const updateTeam = useCallback(async (...change: Parameters<typeof teamRepository.updateTeam>): Promise<boolean> => {
-    const saved = await teamRepository.updateTeam(...change);
+    const saved = await stored(teamRepository.updateTeam(...change));
     if (!saved) alert('This team already has six Pokémon.');
     await fetchTeams();
     return saved;
   }, [fetchTeams]);
 
   const deleteTeam = useCallback(async (teamId: string) => {
-    await teamRepository.deleteTeam(teamId);
+    await stored(teamRepository.deleteTeam(teamId));
     await fetchTeams();
   }, [fetchTeams]);
 
