@@ -5,6 +5,7 @@ import { COMMON_SPREADS } from '@/features/damage-calculator/utils/common-spread
 import { TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
 import { Sheet, Toggle } from '@/design-system/arena';
+import { AURAS } from './ArenaFieldConditions';
 
 const SIDE_EFFECTS: { key: 'isReflect' | 'isLightScreen' | 'isAuroraVeil' | 'isHelpingHand' | 'isFriendGuard' | 'isTailwind'; label: string }[] = [
   { key: 'isReflect', label: 'Reflect' },
@@ -128,15 +129,11 @@ export function ArenaAdvancedSheet({ open, onClose, side, state, dispatch, onApp
         </Section>
 
         <Section title="Field auras">
-          <Row label="Fairy aura">
-            <Toggle on={state.isFairyAura} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isFairyAura' })} />
-          </Row>
-          <Row label="Dark aura">
-            <Toggle on={state.isDarkAura} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isDarkAura' })} />
-          </Row>
-          <Row label="Aura break">
-            <Toggle on={state.isAuraBreak} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isAuraBreak' })} />
-          </Row>
+          {AURAS.map(({ key, label }) => (
+            <Row key={key} label={label}>
+              <Toggle on={state[key]} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: key })} />
+            </Row>
+          ))}
         </Section>
 
         <Section title="Moves — crit & hits">
