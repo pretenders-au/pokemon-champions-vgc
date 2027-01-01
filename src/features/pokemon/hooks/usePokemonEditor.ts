@@ -1,9 +1,9 @@
-import { useReducer, useCallback, useEffect, useState } from 'react';
+import { useReducer, useCallback, useMemo } from 'react';
 import { pokemonRepository } from '@/db/repositories/pokemon.repo';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import { MoveData } from '@/components/molecules/MoveSearchSelect';
 import { PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
-import { NATURES, getNatureFromStats, getFormattedNature, toggleNature } from '@/features/pokemon/utils/pokemon-natures';
+import { getFormattedNature, toggleNature } from '@/features/pokemon/utils/pokemon-natures';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { resolveSet, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
 import { appDex } from '@/features/pokemon/utils/appDex';
@@ -81,7 +81,13 @@ const BUILD_FIELD_MAP: Record<keyof PokemonConfig, true> = {
 
 export const BUILD_FIELDS = Object.keys(BUILD_FIELD_MAP) as (keyof PokemonConfig)[];
 
-export type PokemonAction =
+export interface BuildData {
+  pokemon: PokemonBaseStats;
+  abilities: string[];
+  movesData: (MoveData | null)[];
+}
+
+export type PokemonAction<T extends PokemonConfig = PokemonConfig> =
   | { type: 'SET_SP', payload: { key: string, val: number } }
   | { type: 'SET_NATURE', payload: string }
   | { type: 'TOGGLE_NATURE', payload: { stat: string, mod: '+' | '-' } }
@@ -96,9 +102,9 @@ export type PokemonAction =
   | { type: 'SET_TYPE', payload: { slot: 1 | 2, type: string | null } }
   | { type: 'TOGGLE_TYPE_OVERRIDE' }
   | { type: 'TOGGLE_AEGISLASH_FORM' }
-  | { type: 'APPLY_PRESET', payload: { pokemon: PokemonBaseStats, abilities: string[], movesData: (MoveData | null)[], preset: any } }
-  | { type: 'IMPORT_SHOWDOWN_SET', payload: { pokemon: PokemonBaseStats, abilities: string[], movesData: (MoveData | null)[], set: any } }
-  | { type: 'LOAD_CONFIG', payload: PokemonConfig }
+  | { type: 'APPLY_PRESET', payload: BuildData & { preset: PokemonPreset } }
+  | { type: 'IMPORT_SHOWDOWN_SET', payload: BuildData & { set: ParsedShowdownSet } }
+  | { type: 'LOAD_CONFIG', payload: T }
   | { type: 'RESET_STATS' };
 
 export const initialPokemonState: PokemonConfig = {
@@ -119,9 +125,30 @@ export const initialPokemonState: PokemonConfig = {
 
 export const AEGISLASH_ID = 681;
 
+export const speciesStats = (pokemon: PokemonBaseStats) => ({
+  selectedId: pokemon.id,
+  type1: pokemon.type1,
+  type2: pokemon.type2,
+  baseHp: pokemon.baseHp,
+  baseAtk: pokemon.baseAttack,
+  baseDef: pokemon.baseDefense,
+  baseSpa: pokemon.baseSpAtk,
+  baseSpd: pokemon.baseSpDef,
+  baseSpe: pokemon.baseSpeed,
+});
 
+export const spreadStats = (sp: PokemonPreset['sp']) => ({
+  spHp: sp.hp,
+  spAtk: sp.atk,
+  spDef: sp.def,
+  spSpa: sp.spa,
+  spSpd: sp.spd,
+  spSpe: sp.spe,
+});
 
-export function pokemonReducer(state: PokemonConfig, action: PokemonAction): PokemonConfig {
+// A side carries its battle conditions alongside the build. Only LOAD_CONFIG replaces
+// the whole state, so its payload must include everything the caller wants to keep.
+export function pokemonReducer<T extends PokemonConfig>(state: T, action: PokemonAction<T>): T {
   switch (action.type) {
     case 'SET_SP': {
       const { key, val } = action.payload;
@@ -135,29 +162,15 @@ export function pokemonReducer(state: PokemonConfig, action: PokemonAction): Pok
       return { ...state, nature: toggleNature(state.nature, stat, mod) };
     }
     case 'SELECT_POKEMON': {
-      const { pokemon: p } = action.payload;
+      const { pokemon } = action.payload;
+      // A different species is a different build: the spread does not carry over.
       return {
         ...state,
-        selectedId: p.id,
-        type1: p.type1,
-        type2: p.type2,
-        baseHp: p.baseHp,
-        baseAtk: p.baseAttack,
-        baseDef: p.baseDefense,
-        baseSpa: p.baseSpAtk,
-        baseSpd: p.baseSpDef,
-        baseSpe: p.baseSpeed,
-        // A different species is a different build: the spread does not carry over.
-        spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
-        nature: 'Hardy',
+        ...initialPokemonState,
         moves: [null, null, null, null],
-        activeMoveIndex: 0,
         abilities: [],
-        activeAbility: null,
-        hpPercent: 100,
-        isTypeOverridden: false,
-        item: null,
-        form: p.id === AEGISLASH_ID ? 'Shield' : undefined,
+        ...speciesStats(pokemon),
+        form: pokemon.id === AEGISLASH_ID ? 'Shield' : undefined,
       };
     }
     case 'SELECT_MOVE_FOR_SLOT': {
@@ -216,66 +229,25 @@ export function pokemonReducer(state: PokemonConfig, action: PokemonAction): Pok
         baseSpd: state.baseSpa,
       };
     }
-    case 'APPLY_PRESET': {
-      const { pokemon: p, abilities, movesData, preset } = action.payload;
-      return {
-        ...state,
-        selectedId: p.id,
-        type1: p.type1,
-        type2: p.type2,
-        baseHp: p.baseHp,
-        baseAtk: p.baseAttack,
-        baseDef: p.baseDefense,
-        baseSpa: p.baseSpAtk,
-        baseSpd: p.baseSpDef,
-        baseSpe: p.baseSpeed,
-        nature: getFormattedNature(preset.nature),
-        moves: movesData,
-        activeMoveIndex: 0,
-        abilities: abilities,
-        activeAbility: preset.ability && abilities.includes(preset.ability) ? preset.ability : (abilities[0] || null),
-        item: preset.item,
-        spHp: preset.sp.hp,
-        spAtk: preset.sp.atk,
-        spDef: preset.sp.def,
-        spSpa: preset.sp.spa,
-        spSpd: preset.sp.spd,
-        spSpe: preset.sp.spe,
-        hpPercent: 100,
-        isTypeOverridden: false,
-        form: p.id === AEGISLASH_ID ? 'Shield' : undefined,
-      };
-    }
+    case 'APPLY_PRESET':
     case 'IMPORT_SHOWDOWN_SET': {
-      const { pokemon: p, abilities, movesData, set } = action.payload;
+      const { pokemon, abilities, movesData } = action.payload;
+      const { ability, item, nature } = action.type === 'APPLY_PRESET' ? action.payload.preset : action.payload.set;
+      const sp = action.type === 'APPLY_PRESET' ? action.payload.preset.sp : action.payload.set.evs;
       return {
         ...state,
-        selectedId: p.id,
-        type1: p.type1,
-        type2: p.type2,
-        baseHp: p.baseHp,
-        baseAtk: p.baseAttack,
-        baseDef: p.baseDefense,
-        baseSpa: p.baseSpAtk,
-        baseSpd: p.baseSpDef,
-        baseSpe: p.baseSpeed,
-        nature: getFormattedNature(set.nature),
+        ...speciesStats(pokemon),
+        ...spreadStats(sp),
+        nature: getFormattedNature(nature),
         moves: movesData,
-        // The import replaced all four slots — leaving the cursor on the old one points
-        // at a move the user never chose.
+        // Replacing all four slots leaves the old cursor pointing at a move the user never chose.
         activeMoveIndex: 0,
-        activeAbility: set.ability && abilities.includes(set.ability) ? set.ability : (abilities[0] || null),
-        abilities: abilities,
-        item: set.item,
-        spHp: set.evs.hp,
-        spAtk: set.evs.atk,
-        spDef: set.evs.def,
-        spSpa: set.evs.spa,
-        spSpd: set.evs.spd,
-        spSpe: set.evs.spe,
+        abilities,
+        activeAbility: ability && abilities.includes(ability) ? ability : (abilities[0] || null),
+        item,
         hpPercent: 100,
         isTypeOverridden: false,
-        form: p.id === AEGISLASH_ID ? 'Shield' : undefined,
+        form: pokemon.id === AEGISLASH_ID ? 'Shield' : undefined,
       };
     }
     case 'LOAD_CONFIG': {
@@ -369,97 +341,25 @@ export const usePokemonEditor = (initialConfig?: PokemonConfig) => {
     }
   }, []);
 
-  const setSp = useCallback((key: string, val: number) => {
-    dispatch({ type: 'SET_SP', payload: { key, val } });
-  }, []);
-
-  const setNature = useCallback((nature: string) => {
-    dispatch({ type: 'SET_NATURE', payload: nature });
-  }, []);
-
-  const toggleNature = useCallback((stat: string, mod: '+' | '-') => {
-    dispatch({ type: 'TOGGLE_NATURE', payload: { stat, mod } });
-  }, []);
-
-  const setItem = useCallback((item: string | null) => {
-    dispatch({ type: 'SET_ITEM', payload: { item } });
-  }, []);
-
-  const setAbility = useCallback((ability: string) => {
-    dispatch({ type: 'SET_ACTIVE_ABILITY', payload: { ability } });
-  }, []);
-
-  const setMove = useCallback((index: number, move: MoveData) => {
-    dispatch({ type: 'SELECT_MOVE_FOR_SLOT', payload: { index, move } });
-  }, []);
-
-  const clearMove = useCallback((index: number) => {
-    dispatch({ type: 'CLEAR_MOVE_SLOT', payload: { index } });
-  }, []);
-
-  const setActiveMoveSlot = useCallback((index: number) => {
-    dispatch({ type: 'SET_ACTIVE_MOVE_SLOT', payload: { index } });
-  }, []);
-
-  const setHpPercent = useCallback((val: number) => {
-    dispatch({ type: 'SET_HP_PERCENT', payload: { val } });
-  }, []);
-
-  const setType = useCallback((slot: 1 | 2, type: string | null) => {
-    dispatch({ type: 'SET_TYPE', payload: { slot, type } });
-  }, []);
-
-  const toggleTypeOverride = useCallback(() => {
-    dispatch({ type: 'TOGGLE_TYPE_OVERRIDE' });
-  }, []);
-
-  const toggleAegislashForm = useCallback(() => {
-    dispatch({ type: 'TOGGLE_AEGISLASH_FORM' });
-  }, []);
-
   const loadConfig = useCallback((config: PokemonConfig) => {
     dispatch({ type: 'LOAD_CONFIG', payload: config });
   }, []);
 
-  const handleResetStats = useCallback(() => {
-    dispatch({ type: 'RESET_STATS' });
-  }, []);
-
   // Everything that needs no dex. The host adds selectPreset/importShowdown, which do.
-  const editor: Omit<BuildEditor, 'selectPreset' | 'importShowdown'> = {
+  const editor = useMemo<BuildEditor>(() => ({
     selectPokemon: handleSelectPokemon,
-    setSp,
-    setNature,
-    toggleNature,
-    setMove,
-    clearMove,
-    setAbility,
-    setItem,
-    setType,
-    toggleTypeOverride,
-    toggleAegislashForm,
-    resetStats: handleResetStats,
-  };
+    setSp: (key, val) => dispatch({ type: 'SET_SP', payload: { key, val } }),
+    setNature: (nature) => dispatch({ type: 'SET_NATURE', payload: nature }),
+    toggleNature: (stat, mod) => dispatch({ type: 'TOGGLE_NATURE', payload: { stat, mod } }),
+    setMove: (index, move) => dispatch({ type: 'SELECT_MOVE_FOR_SLOT', payload: { index, move } }),
+    clearMove: (index) => dispatch({ type: 'CLEAR_MOVE_SLOT', payload: { index } }),
+    setAbility: (ability) => dispatch({ type: 'SET_ACTIVE_ABILITY', payload: { ability } }),
+    setItem: (item) => dispatch({ type: 'SET_ITEM', payload: { item } }),
+    setType: (slot, type) => dispatch({ type: 'SET_TYPE', payload: { slot, type } }),
+    toggleTypeOverride: () => dispatch({ type: 'TOGGLE_TYPE_OVERRIDE' }),
+    toggleAegislashForm: () => dispatch({ type: 'TOGGLE_AEGISLASH_FORM' }),
+    resetStats: () => dispatch({ type: 'RESET_STATS' }),
+  }), [handleSelectPokemon]);
 
-  return {
-    state,
-    editor,
-    handleSelectPokemon,
-    handleSelectPreset,
-    handleImportShowdown,
-    setSp,
-    setNature,
-    toggleNature,
-    setItem,
-    setAbility,
-    setMove,
-    clearMove,
-    setActiveMoveSlot,
-    setHpPercent,
-    setType,
-    toggleTypeOverride,
-    toggleAegislashForm,
-    loadConfig,
-    handleResetStats,
-  };
+  return { state, editor, handleSelectPreset, handleImportShowdown, loadConfig };
 };
