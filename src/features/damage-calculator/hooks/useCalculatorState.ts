@@ -25,9 +25,13 @@ export interface SideState extends PokemonConfig {
   formAbility?: Record<number, string | null>;
 }
 
+/** In the order every layout lists them. */
+export const WEATHERS = ['None', 'Sun', 'Rain', 'Sandstorm', 'Snow'] as const;
+export const TERRAINS = ['None', 'Electric', 'Grassy', 'Misty', 'Psychic'] as const;
+
 export interface FieldState {
-  weather: 'None' | 'Sun' | 'Rain' | 'Sandstorm' | 'Snow';
-  terrain: 'None' | 'Electric' | 'Grassy' | 'Misty' | 'Psychic';
+  weather: (typeof WEATHERS)[number];
+  terrain: (typeof TERRAINS)[number];
   isSpreadTarget: boolean;
   isFairyAura: boolean;
   isDarkAura: boolean;

@@ -235,18 +235,8 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
   return (
     <>
     <DamageCalculatorTemplate
-      activeWeather={state.weather}
-      onWeatherChange={(w) => dispatch({ type: 'SET_WEATHER', payload: w })}
-      activeTerrain={state.terrain}
-      onTerrainChange={(t) => dispatch({ type: 'SET_TERRAIN', payload: t })}
-      isGravity={state.isGravity}
-      onToggleGravity={() => dispatch({ type: 'TOGGLE_GRAVITY' })}
-      isSpreadTarget={state.isSpreadTarget}
-      onSpreadTargetChange={(isSpread) => dispatch({ type: 'SET_SPREAD_TARGET', payload: isSpread })}
-      isFairyAura={state.isFairyAura}
-      isDarkAura={state.isDarkAura}
-      isAuraBreak={state.isAuraBreak}
-      onToggleFieldAura={(aura) => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: aura })}
+      state={state}
+      dispatch={dispatch}
       resultsPanel={<ResultsPanel state={state} dispatch={dispatch} p1Results={p1Results} p2Results={p2Results} />}
       attackerPanel={
         <SidePanel
