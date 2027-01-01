@@ -22,7 +22,6 @@ const CHINESE_TO_ENGLISH_ITEMS: Record<string, string> = {
   '吃剩的東西': 'Leftovers',
   '剩飯': 'Leftovers',
   '氣勢披帶': 'Focus Sash',
-  '氣勢披帶 ': 'Focus Sash',
   '氣腰': 'Focus Sash',
   '文柚果': 'Sitrus Berry',
   '講究頭帶': 'Choice Band',
@@ -85,6 +84,8 @@ export interface MatchResult<T> {
   isFuzzy: boolean;
 }
 
+const isChinese = (query: string) => /[\u4e00-\u9fa5]/.test(query);
+
 function normalize(str: string | undefined | null): string {
   if (!str) return '';
   return str.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -93,6 +94,28 @@ function normalize(str: string | undefined | null): string {
 function normalizeZh(str: string | undefined | null): string {
   if (!str) return '';
   return convertSCtoTC(str).toLowerCase().replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
+}
+
+/**
+ * The closest of `list` by a similarity from 0 to 1, if it is close enough to be a typo of it: Chinese
+ * names are short, so one wrong character counts for more. The first one wins a tie.
+ */
+function closest<T>(list: T[], similarity: (entry: T) => number, chinese: boolean): T | null {
+  let bestMatch: T | null = null, maxSim = 0.0;
+  for (const entry of list) {
+    const sim = similarity(entry);
+    if (sim > maxSim) { maxSim = sim; bestMatch = entry; }
+  }
+  return maxSim >= (chinese ? 0.70 : 0.75) ? bestMatch : null;
+}
+
+/** The entry with that name, or else the one it is a typo of. */
+function matchName<T>(query: string, list: T[], nameOf: (entry: T) => string | null, chinese: boolean): MatchResult<T> | null {
+  const norm = chinese ? normalizeZh : normalize;
+  const normQuery = norm(query);
+  const exact = list.find((entry) => norm(nameOf(entry)) === normQuery);
+  const match = exact ?? closest(list, (entry) => getSimilarity(normQuery, norm(nameOf(entry))), chinese);
+  return match && { match, originalQuery: query, resolvedName: nameOf(match)!, isFuzzy: !exact };
 }
 
 /** `Palafin` for the dex's `Palafin (Zero)`. */
@@ -114,9 +137,8 @@ function speciesOfLook(query: string): string | null {
 
 export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any> | null {
   if (!query) return null;
-  const isChinese = /[\u4e00-\u9fa5]/.test(query);
 
-  if (isChinese) {
+  if (isChinese(query)) {
     const tcQuery = normalizeZh(query);
     
     // 1. Exact match first
@@ -138,15 +160,8 @@ export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any
     }
 
     // 3. Fuzzy matching Chinese
-    let bestMatch: any = null, maxSim = 0.0;
-    for (const p of pokemonList) {
-      if (!p.nameZh) continue;
-      const sim = getSimilarity(tcQuery, normalizeZh(p.nameZh));
-      if (sim > maxSim) { maxSim = sim; bestMatch = p; }
-    }
-    if (bestMatch && maxSim >= 0.70) {
-      return { match: bestMatch, originalQuery: query, resolvedName: bestMatch.nameZh || bestMatch.nameEn, isFuzzy: true };
-    }
+    const typo = closest(pokemonList, (p) => getSimilarity(tcQuery, normalizeZh(p.nameZh)), true);
+    if (typo) return { match: typo, originalQuery: query, resolvedName: typo.nameZh, isFuzzy: true };
   } else {
     const normQuery = normalize(query);
     
@@ -186,74 +201,25 @@ export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any
     // which Champions doesn't have, is not `Bastiodon`.
     const named = engineSpecies.find(s => normalize(s.name) === normQuery);
     const itself = named && new RegExp(`\\b${named.baseSpecies ?? named.name}\\b`);
-    let bestMatch: any = null, maxSim = 0.0;
-    for (const p of pokemonList) {
-      if (itself && !itself.test(p.nameEn)) continue;
-      const nameEnSim = getSimilarity(normQuery, normalize(p.nameEn));
-      const identSim = p.identifier ? getSimilarity(normQuery, normalize(p.identifier)) : 0;
-      const sim = Math.max(nameEnSim, identSim);
-      if (sim > maxSim) { maxSim = sim; bestMatch = p; }
-    }
-    if (bestMatch && maxSim >= 0.75) {
-      return { match: bestMatch, originalQuery: query, resolvedName: bestMatch.nameEn, isFuzzy: true };
-    }
+    const candidates = itself ? pokemonList.filter(p => itself.test(p.nameEn)) : pokemonList;
+    const typo = closest(candidates, (p) => Math.max(
+      getSimilarity(normQuery, normalize(p.nameEn)),
+      getSimilarity(normQuery, normalize(p.identifier)),
+    ), false);
+    if (typo) return { match: typo, originalQuery: query, resolvedName: typo.nameEn, isFuzzy: true };
   }
   return null;
 }
 
 export function matchMove(query: string, moveList: any[]): MatchResult<any> | null {
   if (!query) return null;
-  const isChinese = /[\u4e00-\u9fa5]/.test(query);
-
-  if (isChinese) {
-    const tcQuery = normalizeZh(query);
-    const exact = moveList.find(m => m.nameZh && normalizeZh(m.nameZh) === tcQuery);
-    if (exact) return { match: exact, originalQuery: query, resolvedName: exact.nameZh || exact.nameEn, isFuzzy: false };
-
-    let bestMatch: any = null, maxSim = 0.0;
-    for (const m of moveList) {
-      if (!m.nameZh) continue;
-      const sim = getSimilarity(tcQuery, normalizeZh(m.nameZh));
-      if (sim > maxSim) { maxSim = sim; bestMatch = m; }
-    }
-    if (bestMatch && maxSim >= 0.70) {
-      return { match: bestMatch, originalQuery: query, resolvedName: bestMatch.nameZh || bestMatch.nameEn, isFuzzy: true };
-    }
-  } else {
-    const normQuery = normalize(query);
-    const exact = moveList.find(m => normalize(m.nameEn) === normQuery);
-    if (exact) return { match: exact, originalQuery: query, resolvedName: exact.nameEn, isFuzzy: false };
-
-    let bestMatch: any = null, maxSim = 0.0;
-    for (const m of moveList) {
-      const sim = getSimilarity(normQuery, normalize(m.nameEn));
-      if (sim > maxSim) { maxSim = sim; bestMatch = m; }
-    }
-    if (bestMatch && maxSim >= 0.75) {
-      return { match: bestMatch, originalQuery: query, resolvedName: bestMatch.nameEn, isFuzzy: true };
-    }
-  }
-  return null;
+  const chinese = isChinese(query);
+  return matchName(query, moveList, (m) => (chinese ? m.nameZh : m.nameEn), chinese);
 }
 
 export function matchAbility(query: string, abilityNames: string[]): MatchResult<string> | null {
   if (!query) return null;
-  const isChinese = /[\u4e00-\u9fa5]/.test(query);
-  const tcQuery = isChinese ? normalizeZh(query) : normalize(query);
-
-  const exact = abilityNames.find(a => (isChinese ? normalizeZh(a) : normalize(a)) === tcQuery);
-  if (exact) return { match: exact, originalQuery: query, resolvedName: exact, isFuzzy: false };
-
-  let bestMatch: string | null = null, maxSim = 0.0;
-  for (const a of abilityNames) {
-    const sim = getSimilarity(tcQuery, isChinese ? normalizeZh(a) : normalize(a));
-    if (sim > maxSim) { maxSim = sim; bestMatch = a; }
-  }
-  const thresh = isChinese ? 0.70 : 0.75;
-  if (bestMatch && maxSim >= thresh) {
-    return { match: bestMatch, originalQuery: query, resolvedName: bestMatch, isFuzzy: true };
-  }
-  return null;
+  return matchName(query, abilityNames, (name) => name, isChinese(query));
 }
 
 const allItems = Array.from(Generations.get(9).items).map(item => item.name);
@@ -263,57 +229,8 @@ export function matchItem(query: string): MatchResult<string> | null {
   if (query.toLowerCase() === 'none' || query.toLowerCase() === '(no item)') {
     return { match: query, originalQuery: query, resolvedName: query, isFuzzy: false };
   }
-  const isChinese = /[\u4e00-\u9fa5]/.test(query);
-  
-  if (isChinese) {
-    const tcQuery = convertSCtoTC(query);
-    const normTcQuery = normalizeZh(tcQuery);
-    
-    let resolvedEnglishName = CHINESE_TO_ENGLISH_ITEMS[tcQuery];
-    if (!resolvedEnglishName) {
-      for (const [zhKey, enName] of Object.entries(CHINESE_TO_ENGLISH_ITEMS)) {
-        if (normalizeZh(zhKey) === normTcQuery) {
-          resolvedEnglishName = enName;
-          break;
-        }
-      }
-    }
-    
-    if (resolvedEnglishName) {
-      const exact = allItems.find(item => normalize(item) === normalize(resolvedEnglishName));
-      if (exact) {
-        return { match: exact, originalQuery: query, resolvedName: exact, isFuzzy: false };
-      }
-    }
-    
-    // Check English allItems list as a fallback
-    const normQuery = normalize(query);
-    const exact = allItems.find(item => normalize(item) === normQuery);
-    if (exact) return { match: exact, originalQuery: query, resolvedName: exact, isFuzzy: false };
-
-    let bestMatch: string | null = null, maxSim = 0.0;
-    for (const item of allItems) {
-      const sim = getSimilarity(normQuery, normalize(item));
-      if (sim > maxSim) { maxSim = sim; bestMatch = item; }
-    }
-    if (bestMatch && maxSim >= 0.75) {
-      return { match: bestMatch, originalQuery: query, resolvedName: bestMatch, isFuzzy: true };
-    }
-
-    return null;
-  }
-  
-  const normQuery = normalize(query);
-  const exact = allItems.find(item => normalize(item) === normQuery);
-  if (exact) return { match: exact, originalQuery: query, resolvedName: exact, isFuzzy: false };
-
-  let bestMatch: string | null = null, maxSim = 0.0;
-  for (const item of allItems) {
-    const sim = getSimilarity(normQuery, normalize(item));
-    if (sim > maxSim) { maxSim = sim; bestMatch = item; }
-  }
-  if (bestMatch && maxSim >= 0.75) {
-    return { match: bestMatch, originalQuery: query, resolvedName: bestMatch, isFuzzy: true };
-  }
-  return null;
+  // The engine's names are English: a Chinese one is looked up, and of any other text only the English counts.
+  const zhName = isChinese(query) && Object.keys(CHINESE_TO_ENGLISH_ITEMS).find((name) => normalizeZh(name) === normalizeZh(query));
+  const found = matchName(zhName ? CHINESE_TO_ENGLISH_ITEMS[zhName] : query, allItems, (name) => name, false);
+  return found && { ...found, originalQuery: query };
 }
