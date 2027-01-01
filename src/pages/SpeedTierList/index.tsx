@@ -6,7 +6,6 @@ import PokemonDetailModal, { FullPokemonDetail } from '@/components/organisms/Po
 import { useFormat } from '@/features/formats/FormatContext';
 import { useViewportMode } from '@/hooks/useViewportMode';
 import { ArenaSpeedTiers } from './ArenaSpeedTiers';
-import { ArenaSpeedTiersLandscape } from './ArenaSpeedTiersLandscape';
 
 export interface PokemonWithSpeeds {
   id: number;
@@ -91,21 +90,13 @@ const SpeedTierPage: React.FC = () => {
       }));
   }, [pokemonData]);
 
-  if (mode === 'arena-landscape') {
-    return (
-      <ArenaSpeedTiersLandscape
-        groups={groupedPokemon.map(g => ({ baseSpeed: g.baseSpeed, pokemon: g.pokemon }))}
-        isLoading={isLoading}
-        format={format}
-      />
-    );
-  }
-
-  if (isMobile) {
+  if (mode === 'arena-landscape' || isMobile) {
     return (
       <ArenaSpeedTiers
-        groups={groupedPokemon.map(g => ({ baseSpeed: g.baseSpeed, pokemon: g.pokemon }))}
+        portrait={isMobile}
+        groups={groupedPokemon}
         isLoading={isLoading}
+        format={format}
         onSelect={handleSelectPokemon}
         detail={detailedPokemon}
         otherForms={otherForms}
