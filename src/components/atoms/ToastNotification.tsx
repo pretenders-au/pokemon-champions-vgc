@@ -13,5 +13,3 @@ export const ToastNotification: React.FC<ToastNotificationProps> = ({ message })
     </div>
   );
 };
-
-export default ToastNotification;
