@@ -1,23 +1,10 @@
 import React from 'react';
 import Typography from '@/components/atoms/Typography';
-import StatBar from '@/components/molecules/StatBar';
-import FormItem from '@/components/molecules/FormItem';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import TypeBadge from '@/components/molecules/TypeBadge';
+import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 
-export interface FullPokemonDetail {
-  id: number;
-  nameEn: string;
-  nameZh: string | null;
-  type1: string;
-  type2: string | null;
-  baseHp: number;
-  baseAttack: number;
-  baseDefense: number;
-  baseSpAtk: number;
-  baseSpDef: number;
-  baseSpeed: number;
-}
+export type FullPokemonDetail = PokemonBaseStats;
 
 interface PokemonDetailModalProps {
   pokemon: FullPokemonDetail;
@@ -89,7 +76,18 @@ const PokemonDetailModal: React.FC<PokemonDetailModalProps> = ({
             <Typography variant="label" className="block mb-4 text-ink-3">Base stats</Typography>
             <div className="space-y-4">
               {statConfig.map((stat) => (
-                <StatBar key={stat.label} label={stat.label} value={stat.value} colorClass={stat.color} />
+                <div key={stat.label} className="space-y-1">
+                  <div className="flex justify-between text-sm font-medium">
+                    <span className="text-ink-3 uppercase tracking-wide">{stat.label}</span>
+                    <span className="text-ink-1">{stat.value}</span>
+                  </div>
+                  <div className="h-2 w-full bg-inset rounded-full overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-500 ease-out ${stat.color}`}
+                      style={{ width: `${Math.min(100, (stat.value / 255) * 100)}%` }}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
           </section>
@@ -100,13 +98,18 @@ const PokemonDetailModal: React.FC<PokemonDetailModalProps> = ({
               <Typography variant="label" className="block mb-4 text-ink-3">Other forms</Typography>
               <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
                 {otherForms.map((f) => (
-                  <FormItem 
-                    key={f.id} 
-                    id={f.id} 
-                    name={f.name} 
-                    isSelected={f.id === pokemon.id}
-                    onClick={onFormSelect}
-                  />
+                  <button
+                    key={f.id}
+                    onClick={() => onFormSelect(f.id)}
+                    className={`flex flex-col items-center p-2 rounded-lg transition-all border ${
+                      f.id === pokemon.id
+                        ? 'bg-accent-soft border-accent-soft-line'
+                        : 'border-transparent hover:bg-raise hover:border-line'
+                    }`}
+                  >
+                    <PokemonImage id={f.id} name={f.name} className="w-12 h-12 mb-1" />
+                    <span className={`text-[10px] text-center leading-tight font-medium ${f.id === pokemon.id ? 'text-accent' : 'text-ink-3'}`}>{f.name}</span>
+                  </button>
                 ))}
               </div>
             </section>
