@@ -40,3 +40,12 @@ export function CardHeader({ title, sub = null, right = null, icon = null, style
     </div>
   );
 }
+
+/** StatGrid — six stat inputs in a responsive 3-column grid. */
+export function StatGrid({ children, style = {} }: { children: React.ReactNode; style?: React.CSSProperties }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, ...style }}>
+      {children}
+    </div>
+  );
+}

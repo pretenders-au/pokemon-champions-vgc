@@ -1,20 +1,12 @@
 import React from 'react';
-
-type Tone = 'accent' | 'safe' | 'danger' | 'field';
-
-const TONES: Record<Tone, { bg: string; fg: string; bd: string }> = {
-  accent: { bg: 'var(--accent-soft)', fg: 'var(--accent-hover)', bd: 'var(--accent-soft-line)' },
-  safe:   { bg: 'var(--safe-soft)', fg: 'var(--safe)', bd: 'var(--safe-line)' },
-  danger: { bg: 'var(--danger-soft)', fg: 'var(--danger)', bd: 'var(--danger-line)' },
-  field:  { bg: 'var(--field-soft)', fg: 'var(--field)', bd: 'var(--field-line)' },
-};
+import { TONES, type ArenaTone } from './tones';
 
 /**
  * Chip — a toggleable selection chip for field-condition groups.
  * Inactive: inset surface. Active: tinted with the chosen tone (accent by default).
  */
 export function Chip({ children, active = false, tone = 'accent', icon = null, onClick, style = {} }: {
-  children: React.ReactNode; active?: boolean; tone?: Tone; icon?: React.ReactNode; onClick?: () => void; style?: React.CSSProperties;
+  children: React.ReactNode; active?: boolean; tone?: Exclude<ArenaTone, 'neutral'>; icon?: React.ReactNode; onClick?: () => void; style?: React.CSSProperties;
 }) {
   const t = TONES[tone] || TONES.accent;
   return (
