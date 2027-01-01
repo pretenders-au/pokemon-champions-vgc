@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useTeams, TeamWithMembers } from '@/features/teams/hooks/useTeams';
+import { useTeams, TeamMember, TeamWithMembers } from '@/features/teams/hooks/useTeams';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import ItemImage from '@/components/atoms/ItemImage';
 import TeamExportModal from '@/components/organisms/TeamExportModal';
-import ScanTeamModal from '@/features/scan/ScanTeamModal';
+import { LazyView, ScanTeamModal } from '@/components/templates/LazyView';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { resolveSets, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
 import { appDex } from '@/features/pokemon/utils/appDex';
@@ -20,7 +20,7 @@ import { ArenaAddTeam } from '@/features/teams/components/mobile/ArenaAddTeam';
 import { ArenaReviewMon } from '@/features/teams/components/mobile/ArenaReviewMon';
 
 const TeamsPage: React.FC = () => {
-  const { teams, loading: teamsLoading, error, createTeam, deleteTeam, updateTeam } = useTeams();
+  const { teams, loading: teamsLoading, error, createTeam, deleteTeam, updateTeam, saveMember } = useTeams();
   const { format } = useFormat();
   const navigate = useNavigate();
   const location = useLocation();
@@ -31,25 +31,17 @@ const TeamsPage: React.FC = () => {
   const pokemonList = usePokemonList(format);
   const moveList = useMoveList();
   const [exportTeam, setExportTeam] = useState<TeamWithMembers | null>(null);
-  const [isScanModalOpen, setIsScanModalOpen] = useState(false);
+  const [isScanModalOpen, setIsScanModalOpen] = useState<boolean>(); // undefined until first opened: not fetched yet
   const { toast } = useToast();
   const mode = useViewportMode();
   const isMobile = mode === 'arena';
   // Landscape "new team" full-screen view + which team to focus after a create.
   const [creatingTeam, setCreatingTeam] = useState(false);
-  const [editTeamId, setEditTeamId] = useState<string | null>(null); // when set, the add-team page edits this team
+  const [editedTeam, setEditedTeam] = useState<TeamWithMembers | null>(null); // when set, the add-team page edits this team
   const [focusTeamId, setFocusTeamId] = useState<string | null>(null);
-  const [reviewTarget, setReviewTarget] = useState<{ teamId: string; memberId: string } | null>(null);
-  const prevTeamCount = useRef(0);
-  useEffect(() => {
-    if (creatingTeam && teams.length > prevTeamCount.current) {
-      const newest = [...teams].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-      if (newest) { setFocusTeamId(newest.id); setCreatingTeam(false); }
-    }
-    prevTeamCount.current = teams.length;
-  }, [teams, creatingTeam]);
+  const [reviewTarget, setReviewTarget] = useState<{ team: TeamWithMembers; member: TeamMember } | null>(null);
 
-  const handleImportTeam = async (sets: ParsedShowdownSet[], opts?: { name?: string; navigate?: boolean; teamId?: string }) => {
+  const handleImportTeam = async (sets: ParsedShowdownSet[]) => {
     const { members: newMembers, corrections, errors } = await resolveSets(sets.slice(0, 6), appDex(pokemonList, moveList));
 
     if (errors.length > 0) {
@@ -61,101 +53,89 @@ const TeamsPage: React.FC = () => {
       return;
     }
 
-    const existing = opts?.teamId ? teams.find((t) => t.id === opts.teamId) : null;
-    const teamName = opts?.name?.trim() || existing?.name || (sets[0].species + "'s Team");
-    let teamId: string;
-    if (opts?.teamId) {
-      await updateTeam(opts.teamId, teamName, newMembers);
-      teamId = opts.teamId;
-    } else {
-      teamId = await createTeam(teamName, newMembers);
-    }
+    const teamId = await createTeam(sets[0].species + "'s Team", newMembers);
 
     if (corrections.length > 0) {
       window.dispatchEvent(new CustomEvent('showdown-imported', { detail: { side: 'team', corrections } }));
     }
 
-    if (opts?.navigate !== false) navigate(`/teams/${teamId}`);
-    return teamId;
+    navigate(`/teams/${teamId}`);
   };
 
-  const handleSavePlayerTeam = async (members: PokemonConfig[]) => {
-    if (!members.length) return;
-    const first = pokemonList.find(p => p.id === members[0].selectedId);
-    const teamId = await createTeam(`${first?.nameEn ?? 'Scanned'}'s Team`, members);
-    if (mode !== 'arena-landscape') navigate(`/teams/${teamId}`);
+  /** Without a name, the team is called after its first Pokémon. */
+  const createNamed = (name: string, members: PokemonConfig[], unknown = 'New') => {
+    const first = pokemonList.find((p) => p.id === members[0]?.selectedId);
+    return createTeam(name.trim() || `${first?.nameEn ?? unknown}'s Team`, members);
   };
+
+  const handleSavePlayerTeam = async (members: PokemonConfig[], name: string) => {
+    if (!members.length) return;
+    const teamId = await createNamed(name, members, 'Scanned');
+    if (mode === 'arena-landscape') finishAddTeam(teamId);
+    else navigate(`/teams/${teamId}`);
+  };
+
+  // An editor stays open on a team that another tab deletes, and saving brings the team back.
+  const asStored = (team: TeamWithMembers) => teams.find((t) => t.id === team.id) ?? team;
 
   const handleSaveReviewedMon = async (config: PokemonConfig) => {
-    if (!reviewTarget) return;
-    const team = teams.find((t) => t.id === reviewTarget.teamId);
-    if (team) {
-      const members = team.members.map((m) => (m.id === reviewTarget.memberId ? config : m.configuration));
-      await updateTeam(team.id, team.name, members);
-    }
-    setReviewTarget(null);
+    if (reviewTarget && await saveMember(reviewTarget.team, reviewTarget.member, config)) setReviewTarget(null);
   };
 
   const handleDeleteTeam = async (id: string, name: string) => {
     if (window.confirm(`Are you sure you want to delete the team "${name}"?`)) {
       await deleteTeam(id);
+      setReviewTarget(null); // may still be open behind the upright layout
     }
   };
 
-  const reviewTeam = reviewTarget ? teams.find((t) => t.id === reviewTarget.teamId) : null;
-  const reviewMember = reviewTeam && reviewTarget ? reviewTeam.members.find((m) => m.id === reviewTarget.memberId) : null;
-  const editTeam = editTeamId ? teams.find((t) => t.id === editTeamId) : null;
-  const closeAddTeam = () => { setCreatingTeam(false); setEditTeamId(null); };
+  const editTeam = editedTeam && asStored(editedTeam);
+  const closeAddTeam = () => { setCreatingTeam(false); setEditedTeam(null); };
+  const finishAddTeam = (teamId: string) => { setFocusTeamId(teamId); closeAddTeam(); };
 
   // Shared by the landscape and portrait ArenaAddTeam full-screen flows.
-  const handleAddTeamScanSave = async (members: PokemonConfig[]) => {
-    if (editTeamId) {
-      const tm = teams.find((t) => t.id === editTeamId);
-      if (tm) await updateTeam(editTeamId, tm.name, members);
-      setFocusTeamId(editTeamId); closeAddTeam();
-    } else {
-      await handleSavePlayerTeam(members);
-    }
-  };
   const handleAddTeamCreate = async (name: string, members: PokemonConfig[]) => {
-    if (editTeamId) {
-      await updateTeam(editTeamId, name.trim() || editTeam?.name || 'Team', members);
-      setFocusTeamId(editTeamId); closeAddTeam();
+    if (editTeam) {
+      await updateTeam(editTeam.id, () => ({ name: name.trim() || editTeam.name, members }));
+      finishAddTeam(editTeam.id);
     } else {
-      const nm = name.trim() || `${pokemonList.find((p) => p.id === members[0]?.selectedId)?.nameEn ?? 'New'}'s Team`;
-      await createTeam(nm, members);
+      finishAddTeam(await createNamed(name, members));
     }
   };
+  const handleAddTeamScanSave = (members: PokemonConfig[], name: string) =>
+    editTeam ? handleAddTeamCreate(name, members) : handleSavePlayerTeam(members, name);
 
   // Desktop /teams/new page: create then land on the new team's detail.
   const handleCreateFromNewPage = async (name: string, members: PokemonConfig[]) => {
-    const nm = name.trim() || `${pokemonList.find((p) => p.id === members[0]?.selectedId)?.nameEn ?? 'New'}'s Team`;
-    const id = await createTeam(nm, members);
-    navigate(`/teams/${id}`);
+    navigate(`/teams/${await createNamed(name, members)}`);
   };
+
+  const exportModal = exportTeam && (
+    <TeamExportModal isOpen onClose={() => setExportTeam(null)} team={exportTeam} pokemonList={pokemonList} />
+  );
 
   // ponytail: shared modals for both mobile frames; landscape = master-detail, portrait = card list
   if (isMobile || mode === 'arena-landscape') {
     return (
       <>
-        {mode === 'arena-landscape' ? (
-          creatingTeam ? (
-            <ArenaAddTeam
-              portrait={false}
-              pokemonList={pokemonList}
-              moveList={moveList}
-              initialName={editTeam?.name}
-              initialConfigs={editTeam ? editTeam.members.map((m) => m.configuration) : undefined}
-              submitLabel={editTeam ? 'Save changes' : undefined}
-              onBack={closeAddTeam}
-              onScanSave={handleAddTeamScanSave}
-              onCreate={handleAddTeamCreate}
-            />
-          ) : reviewMember && reviewTeam ? (
+        {creatingTeam ? (
+          <ArenaAddTeam
+            portrait={isMobile}
+            pokemonList={pokemonList}
+            moveList={moveList}
+            initialName={editTeam?.name}
+            initialConfigs={editTeam ? editTeam.members.map((m) => m.configuration) : undefined}
+            submitLabel={editTeam ? 'Save changes' : undefined}
+            onBack={closeAddTeam}
+            onScanSave={handleAddTeamScanSave}
+            onCreate={handleAddTeamCreate}
+          />
+        ) : mode === 'arena-landscape' ? (
+          reviewTarget ? (
             <ArenaReviewMon
               portrait={false}
-              member={reviewMember}
-              teamName={reviewTeam.name}
+              member={reviewTarget.member}
+              teamName={asStored(reviewTarget.team).name}
               pokemonList={pokemonList}
               moveList={moveList}
               onBack={() => setReviewTarget(null)}
@@ -167,21 +147,12 @@ const TeamsPage: React.FC = () => {
               teams={teams} pokemonList={pokemonList} loading={teamsLoading} error={error}
               onNew={() => setCreatingTeam(true)}
               focusId={focusTeamId}
-              onEdit={(id) => { setEditTeamId(id); setCreatingTeam(true); }}
+              onEdit={(team) => { setEditedTeam(team); setCreatingTeam(true); }}
               onDelete={handleDeleteTeam}
               onExport={setExportTeam}
-              onReviewMon={(teamId, memberId) => setReviewTarget({ teamId, memberId })}
+              onReviewMon={(team, member) => setReviewTarget({ team, member })}
             />
           )
-        ) : creatingTeam ? (
-          <ArenaAddTeam
-            portrait
-            pokemonList={pokemonList}
-            moveList={moveList}
-            onBack={closeAddTeam}
-            onScanSave={handleAddTeamScanSave}
-            onCreate={handleAddTeamCreate}
-          />
         ) : (
           <ArenaTeams
             teams={teams} loading={teamsLoading} error={error}
@@ -191,17 +162,7 @@ const TeamsPage: React.FC = () => {
             onDelete={handleDeleteTeam}
           />
         )}
-        {exportTeam && (
-          <TeamExportModal
-            isOpen={!!exportTeam}
-            onClose={() => setExportTeam(null)}
-            teamName={exportTeam.name}
-            members={exportTeam.members.map(m => ({
-              configuration: m.configuration,
-              speciesName: pokemonList.find(p => p.id === m.configuration.selectedId)?.nameEn || 'Unknown'
-            }))}
-          />
-        )}
+        {exportModal}
         <ToastNotification message={toast} />
       </>
     );
@@ -329,24 +290,18 @@ const TeamsPage: React.FC = () => {
         </div>
       )}
 
-      {exportTeam && (
-        <TeamExportModal
-          isOpen={!!exportTeam}
-          onClose={() => setExportTeam(null)}
-          teamName={exportTeam.name}
-          members={exportTeam.members.map(m => ({
-            configuration: m.configuration,
-            speciesName: pokemonList.find(p => p.id === m.configuration.selectedId)?.nameEn || 'Unknown'
-          }))}
-        />
-      )}
+      {exportModal}
 
-      <ScanTeamModal
-        isOpen={isScanModalOpen}
-        onClose={() => setIsScanModalOpen(false)}
-        pokemonList={pokemonList}
-        host={{ kind: 'import', onImport: handleImportTeam }}
-      />
+      {isScanModalOpen !== undefined && (
+        <LazyView>
+          <ScanTeamModal
+            isOpen={isScanModalOpen}
+            onClose={() => setIsScanModalOpen(false)}
+            pokemonList={pokemonList}
+            host={{ kind: 'import', onImport: handleImportTeam }}
+          />
+        </LazyView>
+      )}
       <ToastNotification message={toast} />
     </div>
   );

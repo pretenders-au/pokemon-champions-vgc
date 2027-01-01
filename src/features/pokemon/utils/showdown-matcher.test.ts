@@ -54,6 +54,58 @@ describe('showdown-matcher', () => {
     expect(res!.isFuzzy).toBe(true);
   });
 
+  describe('a name the dex spells out further', () => {
+    const dex = [
+      { id: 10256, nameEn: 'Palafin (Hero)', nameZh: '海豚俠 (Hero)' },
+      { id: 964, nameEn: 'Palafin (Zero)', nameZh: '海豚俠 (Zero)' },
+      { id: 925, nameEn: 'Maushold (Family Of Four)', nameZh: '一家鼠 (Family Of Four)' },
+      { id: 931, nameEn: 'Squawkabilly (Green Plumage)', nameZh: '怒鸚哥 (Green Plumage)' },
+      { id: 10261, nameEn: 'Squawkabilly (Yellow Plumage)', nameZh: '怒鸚哥 (Yellow Plumage)' },
+      { id: 666, nameEn: 'Vivillon', nameZh: '彩粉蝶' },
+      { id: 711, nameEn: 'Gourgeist (Average)', nameZh: '南瓜怪人 (Average)' },
+      { id: 670, nameEn: 'Floette', nameZh: '花葉蒂' },
+      { id: 658, nameEn: 'Greninja', nameZh: '甲賀忍蛙' },
+      { id: 128, nameEn: 'Tauros', nameZh: '肯泰羅' },
+      { id: 10322, nameEn: 'Tatsugiri (Curly Mega)', nameZh: '米立龍 (Curly Mega)' },
+    ];
+    const found = (query: string) => matchSpecies(query, dex)?.match.nameEn ?? null;
+
+    it('is the default form when it names none', () => {
+      expect(found('Palafin')).toBe('Palafin (Zero)');
+      expect(found('海豚俠')).toBe('Palafin (Zero)');
+      for (const name of ['Palafin', '海豚俠', 'Vivillon-Pokeball']) expect(matchSpecies(name, dex)!.isFuzzy).toBe(true); // to be told
+    });
+
+    it('is the species when its form only looks different', () => {
+      expect(found('Maushold-Four')).toBe('Maushold (Family Of Four)');
+      expect(found('Vivillon-Pokeball')).toBe('Vivillon');
+      expect(found('Vivillon-High Plains')).toBe('Vivillon');
+      expect(found('Squawkabilly-Yellow')).toBe('Squawkabilly (Yellow Plumage)');
+    });
+
+    it('is nobody when the form has stats or types of its own', () => {
+      for (const name of ['Gourgeist-Super', 'Floette-Eternal', 'Greninja-Ash', 'Tauros-Paldea-Aqua', 'Vivillon-Mega']) expect(found(name)).toBeNull();
+    });
+
+    it('is exact when it is the dex name of a Mega', () => {
+      expect(matchSpecies('Tatsugiri-Curly-Mega', dex)).toMatchObject({ isFuzzy: false, resolvedName: 'Tatsugiri (Curly Mega)' });
+    });
+  });
+
+  it('does not take a Pokémon that is missing from the list for a typo of another one', () => {
+    const list = [
+      { id: 411, nameEn: 'Bastiodon', nameZh: '護城龍' },
+      { id: 923, nameEn: 'Pawmot', nameZh: '巴布土撥' },
+      { id: 10239, nameEn: 'Hisuian Zoroark', nameZh: '洗翠的樣子 索羅亞克', identifier: 'zoroark-hisui' },
+      { id: 10251, nameEn: 'Tauros (Paldea Aqua Breed)', nameZh: '肯泰羅', identifier: 'tauros-paldea-aqua-breed' },
+    ];
+    expect(matchSpecies('Gastrodon', list)).toBeNull();
+    expect(matchSpecies('Pawmo', list)).toBeNull();
+    expect(matchSpecies('Zorua-Hisui', list)).toBeNull();
+    expect(matchSpecies('Bastiodn', list)!.match.nameEn).toBe('Bastiodon');
+    expect(matchSpecies('Tauros-Paldea-Aqua', list)!.match.nameEn).toBe('Tauros (Paldea Aqua Breed)');
+  });
+
   it('matches hybrid English/Chinese terms case-insensitively', () => {
     const res1 = matchSpecies('3D龍ii', mockPokemonList);
     expect(res1!.match.id).toBe(137);
@@ -124,6 +176,24 @@ describe('showdown-matcher', () => {
     const res3 = matchItem('凹凸頭盔');
     expect(res3!.match).toBe('Rocky Helmet');
     expect(res3!.isFuzzy).toBe(false);
+  });
+
+  it('matches moves by Chinese name too, and says which name it took', () => {
+    expect(matchMove('急速折返', mockMoveList)).toEqual({ match: mockMoveList[1], originalQuery: '急速折返', resolvedName: '急速折返', isFuzzy: false });
+    expect(matchMove('蘑菇孢', mockMoveList)).toEqual({ match: mockMoveList[0], originalQuery: '蘑菇孢', resolvedName: '蘑菇孢子', isFuzzy: true });
+    expect(matchMove('Sporee', mockMoveList)).toEqual({ match: mockMoveList[0], originalQuery: 'Sporee', resolvedName: 'Spore', isFuzzy: true });
+    expect(matchMove('Protect', mockMoveList)).toBeNull();
+    expect(matchMove('守住', mockMoveList)).toBeNull();
+  });
+
+  it('takes the first of two names that are as close', () => {
+    expect(matchAbility('Abcdefgx', ['Abcdefgh', 'Abcdefgi'])!.match).toBe('Abcdefgh');
+  });
+
+  it('reads the English in an item that is part Chinese, and keeps the query as it was', () => {
+    expect(matchItem('生命宝珠 ')).toEqual({ match: 'Life Orb', originalQuery: '生命宝珠 ', resolvedName: 'Life Orb', isFuzzy: false });
+    expect(matchItem('道具 Life Orb')).toEqual({ match: 'Life Orb', originalQuery: '道具 Life Orb', resolvedName: 'Life Orb', isFuzzy: false });
+    expect(matchItem('道具 Life Or')).toEqual({ match: 'Life Orb', originalQuery: '道具 Life Or', resolvedName: 'Life Orb', isFuzzy: true });
   });
 
   it('returns null for unrecognized items', () => {

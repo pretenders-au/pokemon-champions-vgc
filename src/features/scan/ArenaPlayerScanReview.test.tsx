@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, act, cleanup } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
 import { ArenaPlayerScanReview } from './ArenaPlayerScanReview';
 import { buildPlayerScanVocab } from '@/db/repositories/scan.repo';
 
@@ -97,5 +97,45 @@ describe('ArenaPlayerScanReview layout', () => {
 
   it('lays them out three across otherwise', async () => {
     expect((await renderAt(false)).style.gridTemplateColumns).toContain('repeat(3');
+  });
+});
+
+describe('ArenaPlayerScanReview species banner transitions', () => {
+  it('opens, dismisses, picks a candidate into resolved banner, and reopens via Change', async () => {
+    const { deps } = mkDeps();
+    const list = [
+      ...pokemonList,
+      { ...pokemonList[0], id: 4, nameEn: 'Charmander', identifier: 'charmander' },
+    ];
+    render(
+      <ArenaPlayerScanReview
+        portrait={false}
+        pokemonList={list}
+        moveList={[]}
+        onSave={() => {}}
+        deps={deps}
+        frame={{ blob: new Blob(['x']), seq: 1 }}
+      />,
+    );
+    await act(async () => {});
+
+    // Open slot 0 (confident detection -> "Change Pokémon" bar)
+    fireEvent.click(screen.getAllByRole('button', { name: /Squirtle/ })[0]);
+    expect(screen.getByRole('button', { name: /Change Pokémon/ })).toBeTruthy();
+
+    // Open species band, then close it
+    fireEvent.click(screen.getByRole('button', { name: /Change Pokémon/ }));
+    expect(screen.getByText('Is this right?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Is this right?')).toBeNull();
+
+    // Reopen and pick candidate -> green "re-derived" banner + "Change" button
+    fireEvent.click(screen.getByRole('button', { name: /Change Pokémon/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Squirtle.*90%/ }));
+    expect(screen.getByText(/Squirtle · re-derived/)).toBeTruthy();
+
+    // Clicking Change reopens the band with resolved prompt
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(screen.getByText('Pick a different Pokémon.')).toBeTruthy();
   });
 });

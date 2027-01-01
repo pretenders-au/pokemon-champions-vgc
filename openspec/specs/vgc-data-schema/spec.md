@@ -38,5 +38,5 @@ The database SHALL include tables for storing Pokémon abilities and their relat
 - `pokemon_abilities` junction table: `pokemon_id` (integer, FK), `ability_id` (integer, FK), `is_hidden` (boolean), `slot` (integer).
 
 #### Scenario: Schema validation
-- **WHEN** the Drizzle migrations are run
-- **THEN** the `abilities` and `pokemon_abilities` tables SHALL exist in the SQLite database with the specified columns.
+- **WHEN** `vgc_pokemon.db` is opened
+- **THEN** the `abilities` and `pokemon_abilities` tables SHALL exist in it with the specified columns.

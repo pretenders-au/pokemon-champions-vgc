@@ -1,40 +1,32 @@
 import React, { useState } from 'react';
-import { calculateHP, calculateStat, getStatModifier } from '@/features/damage-calculator/utils/damage-calc';
+import { attackingAbilityMultiplier, calculateHP, calculateStat } from '@/features/damage-calculator/utils/damage-calc';
 import { convertSpToEv, convertEvToSp, capSpToBudget, isOverSpBudget, SP_TOTAL } from '@/features/pokemon/utils/sp-ev-converter';
 import { natureMultiplier } from '@/features/pokemon/utils/pokemon-natures';
+import { STATS } from '@/features/pokemon/utils/stats';
+import type { PokemonConfig, BuildEditor } from '@/features/pokemon/hooks/usePokemonEditor';
 
 interface StatRowProps {
-  statKey: 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe';
-  label: string;
-  base: number;
-  sp: number;
+  stat: (typeof STATS)[number];
+  config: PokemonConfig;
+  actions: BuildEditor;
+  stage: number;
   onSpChange: (val: number) => void;
-  isHp?: boolean;
-  nature: string;
-  onToggleNature?: (stat: string, mod: '+' | '-') => void;
-  stage?: number;
-  onStageChange?: (stat: string, val: number) => void;
-  ability?: string | null;
-  weather?: string;
-  pokemonTypes?: string[];
-  role?: 'attacker' | 'defender';
-  hpPercent?: number;
-  isEvMode?: boolean;
+  isEvMode: boolean;
 }
 
-const StatRow: React.FC<StatRowProps> = ({ 
-  statKey, label, base, sp, onSpChange, 
-  isHp = false, nature, onToggleNature,
-  stage = 0, onStageChange,
-  ability = null, weather = 'None', pokemonTypes = [], role = 'attacker',
-  hpPercent = 100, isEvMode = false
-}) => {
-  const multiplier = natureMultiplier(nature, statKey);
+const StatRow: React.FC<StatRowProps> = ({ stat, config, actions, stage, onSpChange, isEvMode }) => {
+  const { key: statKey, label } = stat;
+  const { toggleNature, setStage } = actions;
+  const base = config[stat.baseKey];
+  const sp = config[stat.spKey];
+  const isHp = statKey === 'hp';
+  const multiplier = natureMultiplier(config.nature, statKey);
   const isBoosted = multiplier > 1;
   const isHindered = multiplier < 1;
   
-  const abilityResult = isHp ? { modifier: 1.0, triggered: false } : getStatModifier(ability, statKey, role, pokemonTypes, weather, hpPercent);
-  const total = isHp ? calculateHP(base, sp) : calculateStat(base, sp, multiplier, stage, abilityResult.modifier);
+  const total = isHp
+    ? calculateHP(base, sp)
+    : calculateStat(base, sp, multiplier, stage, attackingAbilityMultiplier(config.activeAbility, statKey));
 
   return (
     <div className="grid grid-cols-12 gap-2 items-center py-1.5 border-b border-line last:border-0">
@@ -83,16 +75,16 @@ const StatRow: React.FC<StatRowProps> = ({
 
       {/* 5. Nature Buttons */}
       <div className="col-span-2 flex justify-center">
-        {!isHp && onToggleNature ? (
+        {!isHp ? (
           <div className="flex gap-1">
             <button
-              onClick={() => onToggleNature(statKey, '+')}
+              onClick={() => toggleNature(statKey, '+')}
               className={`w-5 h-5 flex items-center justify-center rounded-md text-[10px] font-black transition-all ${isBoosted ? 'bg-danger-soft text-danger border border-danger-line' : 'bg-inset text-ink-4 hover:bg-raise'}`}
             >
               +
             </button>
             <button
-              onClick={() => onToggleNature(statKey, '-')}
+              onClick={() => toggleNature(statKey, '-')}
               className={`w-5 h-5 flex items-center justify-center rounded-md text-[10px] font-black transition-all ${isHindered ? 'bg-accent-soft text-accent border border-accent-soft-line' : 'bg-inset text-ink-4 hover:bg-raise'}`}
             >
               -
@@ -103,10 +95,10 @@ const StatRow: React.FC<StatRowProps> = ({
 
       {/* 6. Stage Controls */}
       <div className="col-span-2 flex justify-center">
-        {!isHp && onStageChange ? (
+        {!isHp && setStage ? (
           <div className="flex items-center bg-inset rounded-lg px-1 py-0.5 border border-line">
             <button
-              onClick={() => onStageChange(statKey, stage - 1)}
+              onClick={() => setStage(statKey, stage - 1)}
               className="text-[10px] font-black text-ink-4 hover:text-accent px-1"
             >
               -
@@ -115,7 +107,7 @@ const StatRow: React.FC<StatRowProps> = ({
               {stage !== 0 ? (stage > 0 ? `+${stage}` : stage) : ''}
             </span>
             <button
-              onClick={() => onStageChange(statKey, stage + 1)}
+              onClick={() => setStage(statKey, stage + 1)}
               className="text-[10px] font-black text-ink-4 hover:text-safe px-1"
             >
               +
@@ -133,56 +125,22 @@ const StatRow: React.FC<StatRowProps> = ({
 };
 
 interface StatGridProps {
-  stats: {
-    hp: { base: number; sp: number };
-    atk: { base: number; sp: number };
-    def: { base: number; sp: number };
-    spa: { base: number; sp: number };
-    spd: { base: number; sp: number };
-    spe: { base: number; sp: number };
-  };
-  nature: string;
+  config: PokemonConfig;
+  actions: BuildEditor;
   stages?: Record<string, number>;
-  onSpChange: (key: string, val: number) => void;
-  onToggleNature: (stat: string, mod: '+' | '-') => void;
-  onStageChange?: (stat: string, val: number) => void;
-  ability?: string | null;
-  weather?: string;
-  pokemonTypes?: string[];
-  role?: 'attacker' | 'defender';
-  hpPercent?: number;
-  enforceSpLimit?: boolean;
-  onResetStats?: () => void;
-  className?: string;
+  enforceSpLimit: boolean;
 }
 
-const StatGrid: React.FC<StatGridProps> = ({ 
-  stats, nature, stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, onSpChange, onToggleNature, onStageChange, 
-  ability, weather, pokemonTypes, role, hpPercent, enforceSpLimit = false, onResetStats, className = '' 
-}) => {
+const StatGrid: React.FC<StatGridProps> = ({ config, actions, stages, enforceSpLimit }) => {
   const [isEvMode, setIsEvMode] = useState(false);
   const [isLimitEnforced, setIsLimitEnforced] = useState(enforceSpLimit);
-  
-  // Keep local state synced if prop changes
-  React.useEffect(() => {
-    setIsLimitEnforced(enforceSpLimit);
-  }, [enforceSpLimit]);
 
-  const totalSp = Object.values(stats).reduce((sum, s) => sum + s.sp, 0);
-  const totalEv = Object.values(stats).reduce((sum, s) => sum + convertSpToEv(s.sp), 0);
+  const totalSp = STATS.reduce((sum, s) => sum + config[s.spKey], 0);
+  const totalEv = STATS.reduce((sum, s) => sum + convertSpToEv(config[s.spKey]), 0);
   const isOverLimit = isLimitEnforced && isOverSpBudget(totalSp);
 
-  const handleSpChange = (key: string, val: number, currentSp: number) => {
-    onSpChange(key, isLimitEnforced ? capSpToBudget(val, totalSp, currentSp) : val);
-  };
-
-  const rowBaseProps = {
-    nature, onToggleNature, onStageChange,
-    ability, weather, pokemonTypes, role, hpPercent, isEvMode
-  };
-
   return (
-    <div className={`space-y-1 ${className}`}>
+    <div className="space-y-1">
       {/* Header Row */}
       <div className="grid grid-cols-12 gap-2 text-[9px] font-black text-ink-4 uppercase tracking-widest pb-2 border-b border-line mb-2 items-center">
         <div className="col-span-2">Stat</div>
@@ -204,12 +162,17 @@ const StatGrid: React.FC<StatGridProps> = ({
       </div>
       
       <div className="space-y-1">
-        <StatRow statKey="hp" label="HP" base={stats.hp.base} sp={stats.hp.sp} onSpChange={(val) => handleSpChange('spHp', val, stats.hp.sp)} isHp {...rowBaseProps} />
-        <StatRow statKey="atk" label="Atk" base={stats.atk.base} sp={stats.atk.sp} stage={stages.atk} onSpChange={(val) => handleSpChange('spAtk', val, stats.atk.sp)} {...rowBaseProps} />
-        <StatRow statKey="def" label="Def" base={stats.def.base} sp={stats.def.sp} stage={stages.def} onSpChange={(val) => handleSpChange('spDef', val, stats.def.sp)} {...rowBaseProps} />
-        <StatRow statKey="spa" label="SpA" base={stats.spa.base} sp={stats.spa.sp} stage={stages.spa} onSpChange={(val) => handleSpChange('spSpa', val, stats.spa.sp)} {...rowBaseProps} />
-        <StatRow statKey="spd" label="SpD" base={stats.spd.base} sp={stats.spd.sp} stage={stages.spd} onSpChange={(val) => handleSpChange('spSpd', val, stats.spd.sp)} {...rowBaseProps} />
-        <StatRow statKey="spe" label="Spe" base={stats.spe.base} sp={stats.spe.sp} stage={stages.spe} onSpChange={(val) => handleSpChange('spSpe', val, stats.spe.sp)} {...rowBaseProps} />
+        {STATS.map((stat) => (
+          <StatRow
+            key={stat.key}
+            stat={stat}
+            config={config}
+            actions={actions}
+            stage={stages?.[stat.key] ?? 0}
+            onSpChange={(val) => actions.setSp(stat.spKey, isLimitEnforced ? capSpToBudget(val, totalSp, config[stat.spKey]) : val)}
+            isEvMode={isEvMode}
+          />
+        ))}
       </div>
 
       {/* Summary Footer */}
@@ -222,9 +185,9 @@ const StatGrid: React.FC<StatGridProps> = ({
           >
             {isEvMode ? `Total EV Used ${isLimitEnforced ? '(Max 508)' : ''}` : `Total SP Used ${isLimitEnforced ? `(Max ${SP_TOTAL})` : ''}`}
           </span>
-          {onResetStats && (
+          {actions.resetStats && (
             <button
-              onClick={onResetStats}
+              onClick={actions.resetStats}
               className="text-[10px] font-black text-danger hover:text-danger uppercase tracking-widest bg-danger-soft hover:bg-danger-soft-hover px-2 py-1 rounded transition-colors"
             >
               Reset Stats

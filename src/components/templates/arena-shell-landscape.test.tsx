@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import ArenaShell from './ArenaShell';
 
 vi.mock('@/features/formats/FormatContext', () => ({
@@ -22,6 +22,22 @@ describe('ArenaShell landscape', () => {
     render(<MemoryRouter initialEntries={['/']}><ArenaShell /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Calculator' })).toBeTruthy(); // AppBar title
     expect(screen.getByText('Teams')).toBeTruthy(); // TabBar label
+  });
+
+  it.each([
+    ['/', 'Calculator', 'Calculator'],
+    ['/teams/new', 'Teams', 'Teams'],
+    ['/ev-converter', 'EV / SP', 'EV/SP'],
+    ['/speed-tiers', 'Speed tiers', 'Speed tiers'],
+    ['/scan', 'Calculator', 'Calculator'],
+  ])('%s has its title and tab, and every tab opens its page', (path, title, tab) => {
+    const Path = () => <output>{useLocation().pathname}</output>;
+    render(<MemoryRouter initialEntries={[path]}><ArenaShell /><Path /></MemoryRouter>);
+    expect(screen.getByRole('heading').textContent).toBe(title);
+    const tabs = within(screen.getByRole('navigation')).getAllByRole('button');
+    expect(tabs.filter((b) => b.style.color === 'var(--accent)').map((b) => b.textContent)).toEqual([tab]);
+    expect(tabs.map((b) => { fireEvent.click(b); return screen.getByRole('status').textContent; }))
+      .toEqual(['/', '/teams', '/ev-converter', '/speed-tiers']);
   });
 
   it('landscape renders the nav rail instead of app bar + tab bar', () => {

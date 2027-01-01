@@ -36,4 +36,10 @@ describe('showdown-formatter', () => {
     expect(output).toContain('- Giga Drain');
     expect(output).toContain('- Sludge Bomb');
   });
+
+  it('writes a nature Showdown can read, whatever an older version of the app stored', () => {
+    const natureLine = (nature: string) => formatShowdownSet({ nature, moves: [] } as unknown as PokemonConfig, 'Venusaur').split('\n')[1];
+    expect(['Modest (+SPA, -ATK)', '固執', 'Adament', ''].map(natureLine))
+      .toEqual(['Modest Nature', 'Adamant Nature', 'Hardy Nature', 'Hardy Nature']);
+  });
 });

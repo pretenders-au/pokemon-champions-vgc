@@ -3,19 +3,16 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppBar, RegPill, TabBar, ARENA_TABS, ThemeToggle, NavRail } from '@/design-system/arena';
 import { CaptureToggleButton } from '@/features/scan/CaptureToggleButton';
 import { useFormat } from '@/features/formats/FormatContext';
+import { LazyView } from '@/components/templates/LazyView';
 
-const ROUTE_BY_TAB: Record<string, string> = {
-  calc: '/', teams: '/teams', sp: '/ev-converter', speed: '/speed-tiers',
+const TABS: Record<string, { route: string; title: string }> = {
+  calc: { route: '/', title: 'Calculator' },
+  teams: { route: '/teams', title: 'Teams' },
+  sp: { route: '/ev-converter', title: 'EV / SP' },
+  speed: { route: '/speed-tiers', title: 'Speed tiers' },
 };
-const tabByPath = (path: string): string => {
-  if (path.startsWith('/teams')) return 'teams';
-  if (path.startsWith('/ev-converter')) return 'sp';
-  if (path.startsWith('/speed-tiers')) return 'speed';
-  return 'calc';
-};
-const TITLE_BY_TAB: Record<string, string> = {
-  calc: 'Calculator', teams: 'Teams', sp: 'EV / SP', speed: 'Speed tiers',
-};
+const tabByPath = (path: string): string =>
+  ['teams', 'sp', 'speed'].find((id) => path.startsWith(TABS[id].route)) ?? 'calc';
 // EV/SP only works in portrait; hide it from the landscape rail (it'd just show
 // the "rotate to portrait" placeholder).
 const LANDSCAPE_TABS = ARENA_TABS.filter((t) => t.id !== 'sp');
@@ -34,6 +31,14 @@ const ArenaShell: React.FC<{ landscape?: boolean }> = ({ landscape = false }) =>
   const [regOpen, setRegOpen] = useState(false);
   const active = tabByPath(location.pathname);
   const formats = availableFormats.length ? availableFormats : [format];
+  const openTab = (id: string) => navigate(TABS[id].route);
+  const controls = (
+    <>
+      <CaptureToggleButton />
+      <ThemeToggle />
+      <RegPill compact={landscape} value={format} onClick={() => setRegOpen(true)} />
+    </>
+  );
 
   return (
     <div style={{
@@ -50,31 +55,19 @@ const ArenaShell: React.FC<{ landscape?: boolean }> = ({ landscape = false }) =>
         <NavRail
           active={active}
           tabs={LANDSCAPE_TABS}
-          onChange={(id) => navigate(ROUTE_BY_TAB[id] ?? '/')}
-          bottom={
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-              <CaptureToggleButton />
-              <ThemeToggle />
-              <RegPill compact value={format} onClick={() => setRegOpen(true)} />
-            </div>
-          }
+          onChange={openTab}
+          bottom={<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>{controls}</div>}
         />
       ) : (
         <AppBar
-          title={TITLE_BY_TAB[active]}
-          right={
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <CaptureToggleButton />
-              <ThemeToggle />
-              <RegPill value={format} onClick={() => setRegOpen(true)} />
-            </div>
-          }
+          title={TABS[active].title}
+          right={<div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{controls}</div>}
         />
       )}
       <main style={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', paddingRight: 'var(--safe-right)' }}>
-        <Outlet />
+        <LazyView resetKey={location.pathname}><Outlet /></LazyView>
       </main>
-      {!landscape && <TabBar active={active} tabs={ARENA_TABS} onChange={(id) => navigate(ROUTE_BY_TAB[id] ?? '/')} />}
+      {!landscape && <TabBar active={active} tabs={ARENA_TABS} onChange={openTab} />}
       {regOpen && (
         <>
           <div onClick={() => setRegOpen(false)} style={{ position: 'absolute', inset: 0, zIndex: 35 }} />

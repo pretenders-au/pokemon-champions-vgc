@@ -23,22 +23,19 @@ const pokemon = (id: number, nameEn: string): PokemonBaseStats => ({
   baseSpeed: 1,
 });
 
-describe('PokemonImagePicker disabled IDs', () => {
-  it('blocks reserved Pokémon while leaving other choices selectable', () => {
+describe('PokemonImagePicker', () => {
+  it('filters by query and calls onSelect for the picked Pokémon', () => {
     const onSelect = vi.fn();
     render(
       <PokemonImagePicker
         pokemonList={[pokemon(6, 'Charizard'), pokemon(727, 'Incineroar')]}
         selectedId={null}
-        disabledIds={new Set([727])}
         onSelect={onSelect}
       />,
     );
 
-    const incineroar = screen.getByRole('button', { name: /Incineroar/i });
-    expect((incineroar as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(incineroar);
-    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByPlaceholderText(/Search by name/i), { target: { value: 'char' } });
+    expect(screen.queryByRole('button', { name: /Incineroar/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Charizard/i }));
     expect(onSelect).toHaveBeenCalledWith(6);

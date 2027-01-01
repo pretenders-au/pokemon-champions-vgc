@@ -92,8 +92,6 @@ function resolveField<T>(field: TextFieldRead | null, lang: ScanLang | null, par
   };
 }
 
-const emptyField = <T>(): FieldRead<T> => ({ value: null, options: [], confident: false });
-
 function deriveNature(rows: SlotStatRead[]): { name: string; confident: boolean; warning?: string } {
   // rows[0] is HP; non-HP rows are rows[1..5] mapped to NATURE_STAT_KEYS
   const nonHp = rows.slice(1, 6);
@@ -163,20 +161,10 @@ export function mergePlayerScan(
       if (!statsPanel) slotWarnings.push('stats screen not scanned');
     }
 
-    let ability: FieldRead<string>;
-    let item: FieldRead<string>;
-    let moves: Array<FieldRead<number>>;
-    if (movesPanel) {
-      ability = resolveField(movesPanel.ability, lang, key => key);
-      item = resolveField(movesPanel.item, lang, key => key);
-      moves = movesPanel.moves.map(m => resolveField(m, lang, key => Number(key)));
-      while (moves.length < 4) moves.push(emptyField<number>());
-    } else {
-      ability = emptyField<string>();
-      item = emptyField<string>();
-      moves = [emptyField<number>(), emptyField<number>(), emptyField<number>(), emptyField<number>()];
-      slotWarnings.push('moves screen not scanned');
-    }
+    const ability = resolveField(movesPanel?.ability ?? null, lang, key => key);
+    const item = resolveField(movesPanel?.item ?? null, lang, key => key);
+    const moves = [0, 1, 2, 3].map(j => resolveField(movesPanel?.moves[j] ?? null, lang, Number));
+    if (!movesPanel) slotWarnings.push('moves screen not scanned');
 
     const natureResult = statsPanel && base ? deriveNature(statReads) : { name: NEUTRAL_NATURE, confident: false };
     if ('warning' in natureResult && natureResult.warning) slotWarnings.push(natureResult.warning);

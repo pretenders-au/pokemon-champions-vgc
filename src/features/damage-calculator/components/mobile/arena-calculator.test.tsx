@@ -28,7 +28,7 @@ const side = (over: Partial<SideState>): SideState => ({
 const mv = (nameEn: string, typeId = 18) => ({ nameEn, nameZh: null, typeId } as unknown as MoveData);
 
 const state: CalcState = {
-  weather: 'None', terrain: 'None', isSpreadTarget: false,
+  dir: 'p1', weather: 'None', terrain: 'None', isSpreadTarget: false,
   isFairyAura: false, isDarkAura: false, isAuraBreak: false, isGravity: false,
   p1: side({
     selectedId: 987, type1: 'ghost', type2: 'fairy',
@@ -51,7 +51,7 @@ const pokemonList = [
 
 const res = (moveName: string, minPercent: number, maxPercent: number): DamageResult => ({
   minDamage: 100, maxDamage: 120, minPercent, maxPercent, moveName, moveNameZh: null,
-  moveType: 18, originalType: 18, isStab: false, effectiveness: 2, koChanceText: 'guaranteed 2HKO',
+  moveType: 18, originalType: 18, isStab: false, koChanceText: 'guaranteed 2HKO',
 } as DamageResult);
 
 const p1Results = [res('Moonblast', 78, 92.1), res('Shadow Ball', 64.2, 75.6), null, null];
@@ -63,8 +63,6 @@ const calcProps = {
   moveList: [],
   p1Results,
   p2Results: [null, null, null, null],
-  p1MaxHp: 162,
-  p2MaxHp: 195,
   actions: { handleSelectPokemon: vi.fn(), handleSelectPreset: vi.fn(), handleImportShowdown: vi.fn(), handleLoadConfig: vi.fn() } as any,
   onApplySpread: vi.fn(),
   onResetBuild: vi.fn(),
@@ -76,6 +74,30 @@ describe('ArenaCalculator (portrait)', () => {
     render(<ArenaCalculator {...calcProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Speed' }));
     expect(screen.getByText('Scarf')).toBeTruthy();
+  });
+
+  it('the line above the number names what is up on each side, as it stays up when the user leaves and comes back', () => {
+    render(<ArenaCalculator {...calcProps} state={{ ...state, p1: { ...state.p1, isTailwind: true }, p2: { ...state.p2, isReflect: true, isAuroraVeil: true } }} />);
+    expect(screen.getByText('vs').parentElement!.textContent).toBe('Flutter Mane · Tailwind vs Dragapult · Reflect · Aurora veil');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Speed' }));
+    expect(screen.getByText('You — Flutter Mane').parentElement!.textContent).toMatch(/Tailwind$/);
+    expect(screen.getByText(/^Opp — Dragapult/).parentElement!.textContent).not.toMatch(/Tailwind/);
+  });
+
+  it('shows an HP typed in points in whole percent', () => {
+    render(<ArenaCalculator {...calcProps} state={{ ...state, p2: { ...state.p2, hpPercent: (88 / 175) * 100 } }} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Advanced' })[1]); // the defender's
+    expect(screen.getAllByText('50%').length).toBe(3); // on the card, and twice in the sheet
+    expect(document.body.textContent).not.toContain('50.2');
+  });
+
+  it('swapping the direction is remembered with the matchup', () => {
+    const { rerender } = render(<ArenaCalculator {...calcProps} />);
+    fireEvent.click(screen.getByLabelText('Swap direction'));
+    expect(calcProps.dispatch).toHaveBeenCalledWith({ type: 'SET_DIRECTION', payload: 'p2' });
+    rerender(<ArenaCalculator {...calcProps} state={{ ...state, dir: 'p2' }} />);
+    expect(screen.getByText('vs').parentElement!.textContent).toBe('Dragapult vs Flutter Mane');
   });
 
   it('attacker card shows a per-move percent for each move, not just the active one', () => {

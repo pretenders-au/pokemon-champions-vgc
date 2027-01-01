@@ -22,7 +22,7 @@ types and abilities — so PokeAPI gives them a `pokemon_forms` row but no
 their `pokemon_forms.id` so the id is traceable and cannot collide.
 
 Run:  python3 scripts/add_female_forms.py
-Then: npx tsx scripts/seed-calculated-speeds.ts && cp vgc_pokemon.db public/vgc_pokemon.db
+Then: npx tsx scripts/seed-calculated-speeds.ts && npx tsx scripts/build-app-data.ts
 """
 
 import shutil

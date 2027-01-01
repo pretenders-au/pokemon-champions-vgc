@@ -1,29 +1,23 @@
 import React, { useState } from 'react';
-import type { CalcState, CalcAction, SideState } from '@/features/damage-calculator/hooks/useCalculatorState';
+import type { SideState } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { DamageResult } from '@/components/organisms/ResultsPanel';
-import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
-import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
-import { useCalculatorActions } from '@/features/damage-calculator/hooks/useCalculatorActions';
 import { useDamageScenarios, ScenarioRange } from '@/features/damage-calculator/hooks/useDamageScenarios';
-import { buildSpeedCompare, speedFormula } from '@/features/damage-calculator/utils/speed';
+import { calculateHP, calculateStat, isSpreadMove } from '@/features/damage-calculator/utils/damage-calc';
 import { megaCycleTarget } from '@/features/damage-calculator/utils/mega';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
-import { natureForStatWheel, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
+import { natureForStatWheel, natureMultiplier, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
+import { STATS } from '@/features/pokemon/utils/stats';
 import { Sprite, KOVerdict, koVerdictFromText, Icon, TypeBadge, WheelPicker, SP_OPTIONS, RANK_OPTIONS, NATURE_OPTIONS } from '@/design-system/arena';
 import type { KoTone } from '@/design-system/arena';
-import { ArenaPickerSheet, CorePickerField } from './ArenaPickerSheet';
-import { ArenaMovePickerSheet } from './ArenaMovePickerSheet';
-import { ArenaAdvancedSheet } from './ArenaAdvancedSheet';
+import { sideEffectsOn } from './ArenaAdvancedSheet';
 import { ArenaBattlefieldRow } from './ArenaBattlefieldRow';
-import { ArenaSpeedCompareView } from './ArenaSpeedCompareView';
-import { computeStatRows } from './ArenaStatCard';
-import ShowdownImportModal from '@/components/organisms/ShowdownImportModal';
+import { CalculatorSpeedView, CalculatorView, useCalculatorSheets, ViewSwitch, type ArenaCalculatorProps } from './calculatorParts';
 
 type Side = 'p1' | 'p2';
-type Actions = ReturnType<typeof useCalculatorActions>;
+type Stat = (typeof STATS)[number];
+const [HP, ATK, DEF, SPA, SPD] = STATS;
 
-const STAT_LABEL: Record<string, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
 const KO_COLOR: Record<KoTone, string> = { safe: 'var(--safe)', danger: 'var(--danger)', field: 'var(--field)' };
 
 /* ---------- shared inline styles (from the 7a design tokens) ---------- */
@@ -54,8 +48,13 @@ function SmallBadge({ tone, children }: { tone: 'accent' | 'danger'; children: R
 }
 
 function StatBlock({ side }: { side: SideState }) {
-  const rows = side.selectedId ? computeStatRows(side) : [];
-  if (!rows.length) return null;
+  if (!side.selectedId) return null;
+  const stat = (base: number, sp: number, key: string) => calculateStat(base, sp, natureMultiplier(side.nature, key), side.stages[key] || 0);
+  const rows = [
+    { l1: 'H', v1: calculateHP(side.baseHp, side.spHp), l2: 'C', v2: stat(side.baseSpa, side.spSpa, 'spa') },
+    { l1: 'A', v1: stat(side.baseAtk, side.spAtk, 'atk'), l2: 'D', v2: stat(side.baseSpd, side.spSpd, 'spd') },
+    { l1: 'B', v1: stat(side.baseDef, side.spDef, 'def'), l2: 'S', v2: stat(side.baseSpe, side.spSpe, 'spe') },
+  ];
   return (
     <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 1 }}>
       {rows.map((r, i) => (
@@ -154,31 +153,11 @@ function ScenarioRow({ label, range }: { label: string; range: ScenarioRange | n
 
 /* ---------- the screen ---------- */
 
-export function ArenaCalculatorLandscape({
-  state, dispatch, pokemonList, moveList, p1Results, p2Results, actions, onApplySpread, onResetBuild, onOpenScan, defenderExtra, attackerExtra,
-}: {
-  state: CalcState;
-  dispatch: React.Dispatch<CalcAction>;
-  pokemonList: PokemonBaseStats[];
-  moveList: MoveData[];
-  p1Results: (DamageResult | null)[];
-  p2Results: (DamageResult | null)[];
-  p1MaxHp: number;
-  p2MaxHp: number;
-  actions: Actions;
-  onApplySpread: (side: Side, spread: Spread) => void;
-  onResetBuild: (side: Side) => void;
-  /** Omitted in the overlay, where the chrome bar's "Scan active + HP" covers it. */
-  onOpenScan?: () => void;
-  defenderExtra?: React.ReactNode;
-  attackerExtra?: React.ReactNode;
-}) {
-  const [dir, setDir] = useState<Side>('p1');
-  const [view, setView] = useState<'damage' | 'speed'>('damage');
-  const [picker, setPicker] = useState<{ side: Side; field: CorePickerField } | null>(null);
-  const [movePickerSide, setMovePickerSide] = useState<Side | null>(null);
-  const [advancedSide, setAdvancedSide] = useState<Side | null>(null);
-  const [showdownSide, setShowdownSide] = useState<Side | null>(null);
+export function ArenaCalculatorLandscape(props: ArenaCalculatorProps) {
+  const { state, dispatch, pokemonList, p1Results, p2Results, actions, onOpenScan, defenderExtra, attackerExtra } = props;
+  const { dir } = state;
+  const [view, setView] = useState<CalculatorView>('damage');
+  const { sheets, openPicker, openMoves, openAdvanced } = useCalculatorSheets(props, { autoFocus: false });
 
   const defDir: Side = dir === 'p1' ? 'p2' : 'p1';
   const nameOf = (id: number | null) => pokemonList.find((p) => p.id === id)?.nameEn ?? '—';
@@ -193,37 +172,40 @@ export function ArenaCalculatorLandscape({
   const atk = state[dir];
   const r = results[atk.activeMoveIndex] ?? null;
   const ko = koVerdictFromText(r?.koChanceText);
-  const pct = r ? `${isNaN(r.minPercent) ? '0.0' : r.minPercent}–${isNaN(r.maxPercent) ? '0.0' : r.maxPercent}%` : '—';
+  const pct = r ? `${r.minPercent}–${r.maxPercent}%` : '—';
   const dmg = r ? `${r.minDamage}–${r.maxDamage} dmg` : 'Pick a move';
   const activeMove = atk.moves[atk.activeMoveIndex] as MoveData | null;
   const activeMoveType = activeMove ? REVERSE_TYPE_IDS[r?.moveType ?? activeMove.typeId] : null;
-
-  const speed = buildSpeedCompare(
-    {
-      baseSpe: state[dir].baseSpe, spSpe: state[dir].spSpe,
-      nature: state[dir].nature,
-      speStage: state[dir].stages.spe || 0, item: state[dir].item, isTailwind: state[dir].isTailwind,
-    },
-    { baseSpe: state[defDir].baseSpe, speStage: state[defDir].stages.spe || 0, isTailwind: state[defDir].isTailwind },
-  );
+  // The move list shows every move's damage, so the target switch has to stay while any of them depends on it.
+  const hasSpreadMove = [...state.p1.moves, ...state.p2.moves].some((m) => m && isSpreadMove(m.nameEn, state.terrain));
 
   // Offensive/defensive stat that matters for the attacker's active move category:
   // physical → atk/def, special (or no move) → spa/spd. Mirrors the portrait build.
   const p1ActiveMove = state.p1.moves[state.p1.activeMoveIndex] as MoveData | null;
   const p1MoveIsPhysical = p1ActiveMove?.damageClassId === 2;
-  const p1OffKey: keyof SideState = p1MoveIsPhysical ? 'spAtk' : 'spSpa';
-  const p1OffLabel = p1MoveIsPhysical ? 'Atk SP' : 'SpA SP';
-  const p1RankStat = p1MoveIsPhysical ? 'atk' : 'spa';
-  const p2DefKey: keyof SideState = p1MoveIsPhysical ? 'spDef' : 'spSpd';
-  const p2DefLabel = p1MoveIsPhysical ? 'Def SP' : 'SpD SP';
-  const p2RankStat = p1MoveIsPhysical ? 'def' : 'spd';
+  const offStat = p1MoveIsPhysical ? ATK : SPA;
+  const defStat = p1MoveIsPhysical ? DEF : SPD;
 
-  // Nature wheel: index 0 = hinder, 1 = neutral, 2 = boost, for one stat.
-  const natIdx = (s: SideState, stat: string) => natureWheelIndex(s.nature, stat);
-  const setNatureWheel = (side: Side, stat: string, target: number) => {
-    if (target === natIdx(state[side], stat)) return;
-    dispatch({ type: 'SET_NATURE', payload: { side, nature: natureForStatWheel(state[side].nature, stat, target) } });
+  const natureWheel = (side: Side, { key }: Stat) => {
+    const { nature } = state[side];
+    const index = natureWheelIndex(nature, key); // 0 = hinder, 1 = neutral, 2 = boost
+    return (
+      <WheelPicker label="Nature" options={NATURE_OPTIONS} active={index !== 1} index={index}
+        onChange={(i) => { if (i !== index) dispatch({ type: 'SET_NATURE', payload: { side, nature: natureForStatWheel(nature, key, i) } }); }} />
+    );
   };
+  const spWheel = (side: Side, { label, spKey }: Stat) => (
+    <WheelPicker label={`${label} SP`} options={SP_OPTIONS} active={state[side][spKey] > 0} index={state[side][spKey]}
+      onChange={(i) => dispatch({ type: 'SET_SP', payload: { side, key: spKey, val: i } })} />
+  );
+  const rankWheel = (side: Side, { key }: Stat) => {
+    const stage = state[side].stages[key] || 0;
+    return (
+      <WheelPicker label="Rank" options={RANK_OPTIONS} active={stage !== 0} index={stage + 6}
+        onChange={(i) => dispatch({ type: 'SET_STAT_STAGE', payload: { side, stat: key, val: i - 6 } })} />
+    );
+  };
+
   const stepHp = (delta: number) =>
     dispatch({ type: 'SET_HP_PERCENT', payload: { side: 'p2', val: Math.max(0, Math.min(100, state.p2.hpPercent + delta)) } });
 
@@ -248,14 +230,14 @@ export function ArenaCalculatorLandscape({
     background: 'var(--surface-sticky)', padding: '8px 10px',
     display: 'flex', flexDirection: 'column', gap: 6,
   };
-  const hpP = state.p2.hpPercent;
+  const hpP = Math.round(state.p2.hpPercent);
 
   return (
     <div style={{ display: 'flex', height: '100%', minWidth: 0, fontFamily: 'var(--font-ui)', color: 'var(--text-body)' }}>
 
       {/* -------- attacker (p1, left) -------- */}
       <div style={{ ...panelBase, borderRight: '1px solid var(--line-1)' }}>
-        <SideHeader side={state.p1} name={nameOf(state.p1.selectedId)} tone="accent" badge="You" onOpenSpecies={() => setPicker({ side: 'p1', field: 'species' })} mega={megaFor('p1')} />
+        <SideHeader side={state.p1} name={nameOf(state.p1.selectedId)} tone="accent" badge="You" onOpenSpecies={() => openPicker('p1', 'species')} mega={megaFor('p1')} />
 
         {attackerExtra}
 
@@ -263,7 +245,7 @@ export function ArenaCalculatorLandscape({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={microHdr}>Moves</span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => setMovePickerSide('p1')} aria-label="Edit attacker moves" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--ink-3)' }}>
+            <button onClick={() => openMoves('p1')} aria-label="Edit attacker moves" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--ink-3)' }}>
               <Icon name="pencil" size={12} color="var(--ink-3)" />
             </button>
           </div>
@@ -274,29 +256,24 @@ export function ArenaCalculatorLandscape({
               result={p1Results[i] ?? null}
               active={i === state.p1.activeMoveIndex}
               showBp
-              onClick={() => (m ? dispatch({ type: 'SET_ACTIVE_MOVE_SLOT', payload: { side: 'p1', index: i } }) : setMovePickerSide('p1'))}
+              onClick={() => (m ? dispatch({ type: 'SET_ACTIVE_MOVE_SLOT', payload: { side: 'p1', index: i } }) : openMoves('p1'))}
             />
           ))}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 5 }}>
-          <WheelPicker label="Nature" options={NATURE_OPTIONS} active={natIdx(state.p1, p1RankStat) !== 1}
-            index={natIdx(state.p1, p1RankStat)} onChange={(i) => setNatureWheel('p1', p1RankStat, i)} />
-          <WheelPicker label={p1OffLabel} options={SP_OPTIONS} active={(state.p1[p1OffKey] as number) > 0}
-            index={state.p1[p1OffKey] as number}
-            onChange={(i) => dispatch({ type: 'SET_SP', payload: { side: 'p1', key: p1OffKey as string, val: i } })} />
-          <WheelPicker label="Rank" options={RANK_OPTIONS} active={(state.p1.stages[p1RankStat] || 0) !== 0}
-            index={(state.p1.stages[p1RankStat] || 0) + 6}
-            onChange={(i) => dispatch({ type: 'SET_STAT_STAGE', payload: { side: 'p1', stat: p1RankStat, val: i - 6 } })} />
+          {natureWheel('p1', offStat)}
+          {spWheel('p1', offStat)}
+          {rankWheel('p1', offStat)}
         </div>
 
         <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
-          <MetaPill icon="sparkles" label={state.p1.activeAbility ?? 'Ability'} onClick={() => setPicker({ side: 'p1', field: 'ability' })} />
-          <MetaPill icon="shield" label={state.p1.item ?? 'Item'} onClick={() => setPicker({ side: 'p1', field: 'item' })} />
+          <MetaPill icon="sparkles" label={state.p1.activeAbility ?? 'Ability'} onClick={() => openPicker('p1', 'ability')} />
+          <MetaPill icon="shield" label={state.p1.item ?? 'Item'} onClick={() => openPicker('p1', 'item')} />
         </div>
 
         <span style={{ flex: 1 }} />
-        <button style={addBtn} onClick={() => setAdvancedSide('p1')}>
+        <button style={addBtn} onClick={() => openAdvanced('p1')}>
           <Icon name="plus" size={12} color="var(--ink-3)" />
           Add item · ability · weather…
         </button>
@@ -305,24 +282,9 @@ export function ArenaCalculatorLandscape({
       {/* -------- center: result column -------- */}
       <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', padding: '6px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div style={{ flex: 1, display: 'flex', gap: 2, padding: 2, background: 'var(--surface-inset)', borderRadius: 'var(--r-pill)', border: '1px solid var(--line-1)' }}>
-            {(['damage', 'speed'] as const).map((v) => {
-              const on = view === v;
-              return (
-                <button key={v} onClick={() => setView(v)} style={{
-                  flex: 1, padding: '4px 0', borderRadius: 'var(--r-pill)', cursor: 'pointer',
-                  background: on ? 'var(--accent-soft)' : 'transparent',
-                  border: `1px solid ${on ? 'var(--accent-soft-line)' : 'transparent'}`,
-                  fontFamily: 'var(--font-ui)', fontSize: 11.5, fontWeight: 700,
-                  color: on ? 'var(--accent)' : 'var(--ink-3)',
-                }}>
-                  {v === 'damage' ? 'Damage' : 'Speed'}
-                </button>
-              );
-            })}
-          </div>
+          <ViewSwitch view={view} onChange={setView} compact />
           <button
-            onClick={() => setDir((d) => (d === 'p1' ? 'p2' : 'p1'))}
+            onClick={() => dispatch({ type: 'SET_DIRECTION', payload: defDir })}
             aria-label="Swap direction"
             title="Swap sides"
             style={{ width: 26, height: 26, flex: 'none', borderRadius: 8, display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}
@@ -333,29 +295,30 @@ export function ArenaCalculatorLandscape({
 
         {view === 'damage' ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
               {activeMoveType && <TypeBadge type={activeMoveType} size="sm" />}
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ flex: '1 1 50px', fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {r?.moveName ?? activeMove?.nameEn ?? 'No move'}
               </span>
-              <span style={{ flex: 1 }} />
-              <div style={{ display: 'flex', flex: 'none', border: '1px solid var(--line-1)', borderRadius: 999, overflow: 'hidden', background: 'var(--surface-inset)' }}>
-                {([['Single', false], ['Spread', true]] as const).map(([label, spread]) => {
-                  const on = state.isSpreadTarget === spread;
-                  return (
-                    <button key={label} type="button" onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: spread })}
-                      style={{ padding: '2px 9px', cursor: 'pointer', border: 'none', fontFamily: 'var(--font-ui)', fontSize: 9.5, fontWeight: 700, lineHeight: 1.7, whiteSpace: 'nowrap', background: on ? 'var(--accent-soft)' : 'transparent', color: on ? 'var(--accent)' : 'var(--ink-3)' }}>
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              {hasSpreadMove && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', border: '1px solid var(--line-1)', borderRadius: 999, overflow: 'hidden', background: 'var(--surface-inset)' }}>
+                  {([['1 target', false], ['2 targets', true]] as const).map(([label, spread]) => {
+                    const on = state.isSpreadTarget === spread;
+                    return (
+                      <button key={label} type="button" onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: spread })}
+                        style={{ padding: '2px 9px', cursor: 'pointer', border: 'none', fontFamily: 'var(--font-ui)', fontSize: 9.5, fontWeight: 700, lineHeight: 1.7, whiteSpace: 'nowrap', background: on ? 'var(--accent-soft)' : 'transparent', color: on ? 'var(--accent)' : 'var(--ink-3)' }}>
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 27, fontWeight: 700, color: 'var(--ink-1)', letterSpacing: 'var(--ls-readout)', lineHeight: 1 }}>{pct}</div>
               <div style={{ fontSize: 10, color: 'var(--ink-3)', fontWeight: 600, marginTop: 3 }}>
-                <span>{dmg}</span> · <span style={{ color: 'var(--ink-1)' }}>{nameOf(state[dir].selectedId)}</span> vs <span style={{ color: 'var(--ink-1)' }}>{nameOf(state[defDir].selectedId)}</span>
+                <span>{dmg}</span> · <span style={{ color: 'var(--ink-1)' }}>{[nameOf(atk.selectedId), ...sideEffectsOn(atk, true)].join(' · ')}</span> vs <span style={{ color: 'var(--ink-1)' }}>{[nameOf(state[defDir].selectedId), ...sideEffectsOn(state[defDir], false)].join(' · ')}</span>
               </div>
             </div>
 
@@ -381,21 +344,7 @@ export function ArenaCalculatorLandscape({
             <ArenaBattlefieldRow state={state} dispatch={dispatch} />
           </>
         ) : (
-          <ArenaSpeedCompareView
-            compare={speed}
-            layout="columns"
-            youName={nameOf(state[dir].selectedId)}
-            oppName={nameOf(state[defDir].selectedId)}
-            oppBaseSpe={state[defDir].baseSpe}
-            youStage={state[dir].stages.spe || 0}
-            oppStage={state[defDir].stages.spe || 0}
-            onYouStage={(val) => dispatch({ type: 'SET_STAT_STAGE', payload: { side: dir, stat: 'spe', val } })}
-            onOppStage={(val) => dispatch({ type: 'SET_STAT_STAGE', payload: { side: defDir, stat: 'spe', val } })}
-            youSpeSp={state[dir].spSpe}
-            onYouSpeSp={(i) => dispatch({ type: 'SET_SP', payload: { side: dir, key: 'spSpe', val: i } })}
-            formula={speedFormula(state[dir])}
-            trickRoom={state.isTrickRoom}
-          />
+          <CalculatorSpeedView state={state} dispatch={dispatch} nameOf={nameOf} layout="columns" />
         )}
       </div>
 
@@ -407,7 +356,7 @@ export function ArenaCalculatorLandscape({
         padding: '8px calc(10px + var(--safe-right, 0px)) 8px 10px',
         borderLeft: '1px solid var(--line-1)',
       }}>
-        <SideHeader side={state.p2} name={nameOf(state.p2.selectedId)} tone="danger" badge="Opp" onOpenSpecies={() => setPicker({ side: 'p2', field: 'species' })} mega={megaFor('p2')} />
+        <SideHeader side={state.p2} name={nameOf(state.p2.selectedId)} tone="danger" badge="Opp" onOpenSpecies={() => openPicker('p2', 'species')} mega={megaFor('p2')} />
 
         {onOpenScan && (
           <button onClick={onOpenScan} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 24, borderRadius: 8, background: 'var(--danger-soft)', border: '1px solid var(--danger-line)', color: 'var(--danger)', fontFamily: 'var(--font-ui)', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>
@@ -446,69 +395,29 @@ export function ArenaCalculatorLandscape({
           move={state.p2.moves[state.p2.activeMoveIndex] as MoveData | null}
           result={p2Results[state.p2.activeMoveIndex] ?? null}
           active={dir === 'p2'}
-          onClick={() => setMovePickerSide('p2')}
+          onClick={() => openMoves('p2')}
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 4 }}>
-          <WheelPicker label="Nature" options={NATURE_OPTIONS} active={natIdx(state.p2, p2RankStat) !== 1}
-            index={natIdx(state.p2, p2RankStat)} onChange={(i) => setNatureWheel('p2', p2RankStat, i)} />
-          <WheelPicker label="HP SP" options={SP_OPTIONS} active={state.p2.spHp > 0}
-            index={state.p2.spHp}
-            onChange={(i) => dispatch({ type: 'SET_SP', payload: { side: 'p2', key: 'spHp', val: i } })} />
-          <WheelPicker label={p2DefLabel} options={SP_OPTIONS} active={(state.p2[p2DefKey] as number) > 0}
-            index={state.p2[p2DefKey] as number}
-            onChange={(i) => dispatch({ type: 'SET_SP', payload: { side: 'p2', key: p2DefKey as string, val: i } })} />
-          <WheelPicker label="Rank" options={RANK_OPTIONS} active={(state.p2.stages[p2RankStat] || 0) !== 0}
-            index={(state.p2.stages[p2RankStat] || 0) + 6}
-            onChange={(i) => dispatch({ type: 'SET_STAT_STAGE', payload: { side: 'p2', stat: p2RankStat, val: i - 6 } })} />
+          {natureWheel('p2', defStat)}
+          {spWheel('p2', HP)}
+          {spWheel('p2', defStat)}
+          {rankWheel('p2', defStat)}
         </div>
 
         <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
-          <MetaPill icon="sparkles" label={state.p2.activeAbility ?? 'Ability'} onClick={() => setPicker({ side: 'p2', field: 'ability' })} />
-          <MetaPill icon="shield" label={state.p2.item ?? 'Item'} onClick={() => setPicker({ side: 'p2', field: 'item' })} />
+          <MetaPill icon="sparkles" label={state.p2.activeAbility ?? 'Ability'} onClick={() => openPicker('p2', 'ability')} />
+          <MetaPill icon="shield" label={state.p2.item ?? 'Item'} onClick={() => openPicker('p2', 'item')} />
         </div>
 
         <span style={{ flex: 1 }} />
-        <button style={addBtn} onClick={() => setAdvancedSide('p2')}>
+        <button style={addBtn} onClick={() => openAdvanced('p2')}>
           <Icon name="plus" size={12} color="var(--ink-3)" />
           Add item · screen · hazard…
         </button>
       </div>
 
-      {/* -------- sheets (same wiring as portrait) -------- */}
-      <ArenaAdvancedSheet
-        open={!!advancedSide}
-        side={advancedSide ?? 'p1'}
-        onClose={() => setAdvancedSide(null)}
-        state={state}
-        dispatch={dispatch}
-        onApplySpread={onApplySpread}
-        onResetBuild={onResetBuild}
-        onImportShowdown={() => { const s = advancedSide; setAdvancedSide(null); setShowdownSide(s); }}
-      />
-      <ArenaMovePickerSheet
-        open={!!movePickerSide}
-        side={movePickerSide ?? 'p1'}
-        onClose={() => setMovePickerSide(null)}
-        state={state}
-        dispatch={dispatch}
-        moveList={moveList}
-        results={movePickerSide === 'p2' ? p2Results : p1Results}
-      />
-      <ArenaPickerSheet
-        picker={picker}
-        onClose={() => setPicker(null)}
-        state={state}
-        dispatch={dispatch}
-        pokemonList={pokemonList}
-        actions={actions}
-        autoFocus={false}
-      />
-      <ShowdownImportModal
-        isOpen={!!showdownSide}
-        onClose={() => setShowdownSide(null)}
-        onImport={(set) => { if (showdownSide) actions.handleImportShowdown(showdownSide, set); setShowdownSide(null); }}
-      />
+      {sheets}
     </div>
   );
 }

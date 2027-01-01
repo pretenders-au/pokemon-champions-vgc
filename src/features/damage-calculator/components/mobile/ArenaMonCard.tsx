@@ -1,14 +1,9 @@
 import React from 'react';
 import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { DamageResult } from '@/components/organisms/ResultsPanel';
+import { STATS } from '@/features/pokemon/utils/stats';
 import { Card, CardHeader, Sprite, TypeBadge, ItemIcon, SelectRow, StatGrid, WheelPicker, SP_OPTIONS } from '@/design-system/arena';
 import { ArenaMoveList } from './ArenaMoveList';
-
-type SpKey = 'spHp' | 'spAtk' | 'spDef' | 'spSpa' | 'spSpd' | 'spSpe';
-const SP_FIELDS: { label: string; key: SpKey }[] = [
-  { label: 'HP', key: 'spHp' }, { label: 'Atk', key: 'spAtk' }, { label: 'Def', key: 'spDef' },
-  { label: 'SpA', key: 'spSpa' }, { label: 'SpD', key: 'spSpd' }, { label: 'Spe', key: 'spSpe' },
-];
 
 /**
  * ArenaMonCard — the clean core controls for one side: species/types header,
@@ -57,7 +52,7 @@ export function ArenaMonCard({ side, role, state, dispatch, nameOf, onOpenPicker
           <div style={{ flex: 1, height: 8, background: 'var(--surface-inset)', borderRadius: 999, overflow: 'hidden' }}>
             <div style={{ width: s.hpPercent + '%', height: '100%', background: 'var(--safe)' }} />
           </div>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)' }}>{s.hpPercent}%</span>
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)' }}>{Math.round(s.hpPercent)}%</span>
         </div>
       )}
 
@@ -78,7 +73,7 @@ export function ArenaMonCard({ side, role, state, dispatch, nameOf, onOpenPicker
       </div>
 
       <StatGrid>
-        {SP_FIELDS.map(({ label, key }) => (
+        {STATS.map(({ label, spKey: key }) => (
           <WheelPicker
             key={key}
             label={label}

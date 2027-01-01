@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
 import Modal from '@/components/atoms/Modal';
 import { formatShowdownTeam } from '@/features/pokemon/utils/showdown-formatter';
-import { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
+import type { TeamWithMembers } from '@/db/repositories/team.repo';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 
 interface TeamExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  teamName: string;
-  members: { configuration: PokemonConfig; speciesName: string }[];
+  team: TeamWithMembers;
+  pokemonList: PokemonBaseStats[];
 }
 
-const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, teamName, members }) => {
+const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team, pokemonList }) => {
   const [copied, setCopied] = useState(false);
-  const showdownText = formatShowdownTeam(members);
+  const showdownText = formatShowdownTeam(team.members.map((m) => ({
+    configuration: m.configuration,
+    speciesName: pokemonList.find((p) => p.id === m.configuration.selectedId)?.nameEn || 'Unknown',
+  })));
 
   const handleCopy = () => {
     navigator.clipboard.writeText(showdownText);
@@ -22,7 +25,7 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Export ${teamName}`} maxWidth="max-w-xl">
+    <Modal isOpen={isOpen} onClose={onClose} title={`Export ${team.name}`} maxWidth="max-w-xl">
       <div className="space-y-4">
         <textarea
           readOnly

@@ -1,51 +1,39 @@
-import { drizzle } from 'drizzle-orm/sql-js';
-import initSqlJs from 'sql.js';
-// @ts-ignore
-import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import * as schema from '@/db/schema';
+import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
+import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 
-// We'll use a promise to ensure the database is only initialized once
-let dbPromise: Promise<ReturnType<typeof drizzle<typeof schema>>> | null = null;
+/** What public/dex.json holds. scripts/build-app-data.ts writes it from vgc_pokemon.db. */
+interface Dex {
+  formats: { name: string; pokemonIds: number[] }[];
+  pokemon: PokemonBaseStats[];
+  calculatedSpeeds: { pokemonId: number; maxPlus: number; maxNeutral: number; uninvested: number; minMinus: number }[];
+  moves: (MoveData & { nameZhHans: string | null })[];
+  abilities: { id: number; nameEn: string; nameJa: string | null; nameZh: string | null; nameZhHans: string | null }[];
+  pokemonAbilities: { pokemonId: number; abilityId: number; slot: number }[];
+}
 
-export const initDb = async () => {
-  if (dbPromise) return dbPromise;
+export const fetchJson = async (file: string) => {
+  const baseUrl = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
 
-  dbPromise = (async () => {
-    // 1. Initialize SQL.js
-    const baseUrl = import.meta.env.BASE_URL.endsWith('/') 
-      ? import.meta.env.BASE_URL 
-      : `${import.meta.env.BASE_URL}/`;
-
-    const SQL = await initSqlJs({
-      locateFile: file => file.endsWith('.wasm') ? wasmUrl : `${baseUrl}${file}`
-    });
-
-    // 2. Fetch the database file from the public directory
-    const response = await fetch(`${baseUrl}vgc_pokemon.db`);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch database from ${baseUrl}vgc_pokemon.db: ${response.statusText}`);
-    }
-    
-    const arrayBuffer = await response.arrayBuffer();
-    const uint8Array = new Uint8Array(arrayBuffer);
-
-    // 3. Create the database
-    const sqljsDb = new SQL.Database(uint8Array);
-
-    // 4. Wrap with Drizzle
-    return drizzle(sqljsDb, { schema });
-  })();
-
-  return dbPromise;
+  const response = await fetch(`${baseUrl}${file}`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch database from ${baseUrl}${file}: ${response.statusText}`);
+  }
+  return response.json();
 };
 
-// For convenience, but note that it might be null initially
-export let db: ReturnType<typeof drizzle<typeof schema>>;
+/** A table is stored as its column names followed by one array per row. */
+export const toRows = ([columns, ...rows]: any[][]): any[] =>
+  rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
 
-// Helper to initialize and set the global db variable
-export const getDb = async () => {
-  if (!db) {
-    db = await initDb();
-  }
-  return db;
+// A promise, so the file is only loaded once
+let dexPromise: Promise<Dex> | null = null;
+
+export const getDb = (): Promise<Dex> => {
+  dexPromise ??= (async () => {
+    const { formats, ...tables } = await fetchJson('dex.json');
+    return { formats, ...Object.fromEntries(Object.entries(tables).map(([name, table]) => [name, toRows(table as any[][])])) } as Dex;
+  })();
+  return dexPromise;
 };

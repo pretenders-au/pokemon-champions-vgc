@@ -1,15 +1,23 @@
 import type { RgbaImage, TileBox } from './types';
-import { rgbToHsv, connectedComponents, refineSpritePanelBox } from './segmentation';
+import { buildPixelMask, rgbToHsv, connectedComponents, refineSpritePanelBox } from './segmentation';
 import type { PanelRegions, PlayerFrameDetection, PlayerScreenKind, StatCellRegions } from './playerTypes';
 
 // CALIBRATE: purple panel body of the team-detail screens (both layouts)
 export function isPanelPurplePixel(r: number, g: number, b: number): boolean {
-  const [h, s, v] = rgbToHsv(r, g, b);
-  return h >= 230 && h <= 280 && s >= 0.12 && s <= 0.6 && v >= 0.45;
+  // This hue range is strictly inside the blue sector. Use that branch
+  // of rgbToHsv directly in the full-frame loop, with the same rounding.
+  if (b <= r || b <= g || b < 0.45 * 255) return false;
+  const v = b / 255;
+  const d = v - Math.min(r, g) / 255;
+  const s = d / v;
+  if (s < 0.12 || s > 0.6) return false;
+  const h = ((r / 255 - g / 255) / d + 4) * 60;
+  return h >= 230 && h <= 280;
 }
 
 // CALIBRATE: orange stat bars (stats screen only)
 function isBarPixel(r: number, g: number, b: number): boolean {
+  if (r < g || g < b) return false;
   const [h, s, v] = rgbToHsv(r, g, b);
   return h >= 15 && h <= 45 && s >= 0.5 && v >= 0.55;
 }
@@ -27,22 +35,22 @@ export function classifyScreenKind(img: RgbaImage, panels: TileBox[]): PlayerScr
   let statsVotes = 0;
   for (const p of panels) {
     let bar = 0;
-    let scanned = 0;
     const y0 = p.y + Math.round(p.h * BAR_SCAN_Y0);
-    for (let y = y0; y < p.y + p.h; y++) {
-      for (const [f0, f1] of BAR_SCAN_X_BANDS) {
-        const x0 = p.x + Math.round(p.w * f0);
-        const x1 = p.x + Math.round(p.w * f1);
+    const bands = BAR_SCAN_X_BANDS.map(([f0, f1]) =>
+      [p.x + Math.round(p.w * f0), p.x + Math.round(p.w * f1)]);
+    const scanned = (p.y + p.h - y0) * bands.reduce((sum, [x0, x1]) => sum + (x1 - x0), 0);
+    const threshold = scanned * 0.005; // CALIBRATE
+    for (let y = y0; y < p.y + p.h && bar < threshold; y++) {
+      for (const [x0, x1] of bands) {
         for (let x = x0; x < x1; x++) {
           const i = (y * img.width + x) * 4;
-          scanned++;
           if (isBarPixel(img.data[i], img.data[i + 1], img.data[i + 2])) bar++;
         }
       }
     }
-    if (bar >= scanned * 0.005) statsVotes++; // CALIBRATE
+    if (bar >= threshold && ++statsVotes >= 3) return 'stats';
   }
-  return statsVotes >= 3 ? 'stats' : 'moves';
+  return 'moves';
 }
 
 // Region tables as fractions [x, y, w, h] of the panel box. CALIBRATE with
@@ -148,10 +156,7 @@ function isValidGrid(ordered: TileBox[]): boolean {
 }
 
 export function detectPlayerPanels(img: RgbaImage): PlayerFrameDetection | null {
-  const mask = new Uint8Array(img.width * img.height);
-  for (let i = 0, px = 0; i < img.data.length; i += 4, px++) {
-    if (img.data[i + 3] > 0 && isPanelPurplePixel(img.data[i], img.data[i + 1], img.data[i + 2])) mask[px] = 1;
-  }
+  const mask = buildPixelMask(img, isPanelPurplePixel, true);
   const minArea = Math.max(2000, Math.round(img.width * img.height * 0.008)); // CALIBRATE
   let boxes = connectedComponents(mask, img.width, img.height, minArea)
     .filter(b => b.w / b.h > 2 && b.w / b.h < 6 && b.w >= img.width * 0.22);

@@ -1,6 +1,6 @@
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
-import type { Dex } from '@/features/pokemon/utils/showdown-import';
+import { newConfig, type Dex } from '@/features/pokemon/utils/showdown-import';
 import { pokemonRepository } from '@/db/repositories/pokemon.repo';
 
 /**
@@ -14,3 +14,12 @@ export const appDex = (pokemonList: PokemonBaseStats[], moveList: MoveData[]): D
   moveList,
   getAbilities: pokemonRepository.getPokemonAbilitiesBilingual,
 });
+
+/** `newConfig` with the Pokémon's abilities looked up. Without them it can still be added. */
+export const addedPokemon = async (p: PokemonBaseStats) => {
+  const abilities = await pokemonRepository.getPokemonAbilities(p.id).catch((e) => {
+    console.error('Failed to fetch abilities:', e);
+    return [];
+  });
+  return newConfig(p, abilities);
+};

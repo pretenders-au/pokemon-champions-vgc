@@ -1,6 +1,6 @@
 import type { RgbaImage, TileBox } from './types';
 import {
-  whiteMask, filterSpecks, normalizeGlyph, charDistances, type GlyphCosts, type BinMask,
+  whiteMask, projectColumns, filterSpecks, normalizeGlyph, charDistances, plausibleGlyphShape, type GlyphCosts, type BinMask,
 } from './hpText';
 import { HP_GLYPH_TEMPLATES } from './hpGlyphTemplates';
 import { STAT_GLYPH_TEMPLATES } from './statGlyphTemplates';
@@ -16,37 +16,8 @@ export interface StatRowRead { stat: number | null; sp: number | null; arrow: Na
 const DIGIT_TEMPLATES = [...STAT_GLYPH_TEMPLATES, ...HP_GLYPH_TEMPLATES.filter(t => t.char >= '0' && t.char <= '9')];
 const MAX_MEAN_COST = 0.1; // mirror hpText MAX_DIST: prefer blank over a guess
 
-// Column-projection segmentation without hpText's cleanMask left-edge-component
-// strip: that step exists to remove the HP plate's white frame remnant, which
-// never appears in these digit crops (max horizontal run measured across every
-// golden stats screenshot is 14px, well under any glyph height) — but stat/SP
-// digits legitimately touch the crop's left edge (STATS_FRAC's column-1 cells
-// have ~zero margin), and the frame-removal heuristic would delete them.
-function segmentDigitGlyphs(mask: BinMask): TileBox[] {
-  const colHas = new Array<boolean>(mask.w).fill(false);
-  for (let x = 0; x < mask.w; x++) {
-    for (let y = 0; y < mask.h; y++) {
-      if (mask.bits[y * mask.w + x]) { colHas[x] = true; break; }
-    }
-  }
-  const boxes: TileBox[] = [];
-  let start = -1;
-  for (let x = 0; x <= mask.w; x++) {
-    const has = x < mask.w && colHas[x];
-    if (has && start < 0) start = x;
-    if (!has && start >= 0) {
-      let y0 = mask.h, y1 = -1;
-      for (let y = 0; y < mask.h; y++) {
-        for (let gx = start; gx < x; gx++) {
-          if (mask.bits[y * mask.w + gx]) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); break; }
-        }
-      }
-      boxes.push({ x: start, y: y0, w: x - start, h: y1 - y0 + 1 });
-      start = -1;
-    }
-  }
-  return boxes;
-}
+const exactDigits = new Map<string, typeof DIGIT_TEMPLATES[number] | null>();
+for (const t of DIGIT_TEMPLATES) exactDigits.set(t.bits, exactDigits.has(t.bits) ? null : t);
 
 // normalizeGlyph pads a non-square box to a square canvas symmetrically in
 // mask coordinates; a digit narrower than its own height (every digit here)
@@ -85,7 +56,9 @@ function decodeInteger(glyphs: GlyphCosts[], maxValue: number): number | null {
 
 export function readIntegerIn(img: RgbaImage, box: TileBox, maxValue: number): number | null {
   const mask = whiteMask(img, box);
-  const rawBoxes = filterSpecks(segmentDigitGlyphs(mask), mask.h);
+  // Column projection directly (without hpText's cleanMask left-edge strip:
+  // stat/SP digits touch the crop's left edge and there is no plate frame here).
+  const rawBoxes = filterSpecks(projectColumns(mask, 1), mask.h);
   // Background sheen near some panel edges catches whiteMask's threshold and
   // segments as an extra short blob. Every digit in a cell renders at the
   // SAME height (unlike HP text's two-tier current/max sizes), so a per-cell
@@ -94,13 +67,23 @@ export function readIntegerIn(img: RgbaImage, box: TileBox, maxValue: number): n
   const maxH = rawBoxes.length ? Math.max(...rawBoxes.map(b => b.h)) : 0;
   const boxes = rawBoxes.filter(b => b.h >= maxH * 0.8);
   if (!boxes.length || boxes.length > String(maxValue).length) return null;
-  const glyphs: GlyphCosts[] = boxes
+  const glyphs = boxes
     .sort((a, b) => a.x - b.x)
-    .map(b => ({
-      box: b,
-      dists: charDistances(normalizeGlyph(isolateColumns(mask, b), b), b.h / mask.h, b, DIGIT_TEMPLATES),
-    }));
-  return decodeInteger(glyphs, maxValue);
+    .map(b => ({ box: b, bits: normalizeGlyph(isolateColumns(mask, b), b), hFrac: b.h / mask.h }));
+
+  // A legal integer made entirely of unique, exact matches wins at cost
+  // zero. Ties, leading zeros and out-of-range values still need the runner-up.
+  let text = '';
+  for (const { box, bits, hFrac } of glyphs) {
+    const t = exactDigits.get(bits.join(''));
+    if (!t || Math.abs(t.hFrac - hFrac) > 0.25 || !plausibleGlyphShape(t.char, box)) break;
+    text += t.char;
+  }
+  if (text.length === glyphs.length && String(Number(text)) === text && Number(text) <= maxValue) return Number(text);
+
+  return decodeInteger(glyphs.map(({ box, bits, hFrac }) => ({
+    box, dists: charDistances(bits, hFrac, box, DIGIT_TEMPLATES),
+  })), maxValue);
 }
 
 export function detectArrow(img: RgbaImage, labelBox: TileBox): NatureArrow {

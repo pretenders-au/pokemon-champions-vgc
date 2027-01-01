@@ -1,21 +1,23 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
-import SpeedTierList from '@/pages/SpeedTierList'
-import EvSpConverter from '@/pages/EvSpConverter'
-import DamageCalculator from '@/pages/DamageCalculator'
-import TeamsPage from '@/pages/Teams'
-import TeamDetailPage from '@/pages/TeamDetail'
-import ScanOpponentPage from '@/pages/ScanOpponent'
-import NotFound from '@/pages/NotFound'
+import {
+  DamageCalculator, EvSpConverter, LazyView, NotFound, OverlayApp, ScanOpponentPage, SpeedTierList,
+  TeamDetailPage, TeamsPage, prefetchViews,
+} from '@/components/templates/LazyView'
 import Layout from '@/components/templates/Layout'
-import OverlayApp from '@/features/overlay/OverlayApp'
 import { FormatProvider } from '@/features/formats/FormatContext'
 
 const App: React.FC = () => {
+  // Late enough to stay out of the first screen's way.
+  useEffect(() => {
+    const timer = setTimeout(prefetchViews, 2500)
+    return () => clearTimeout(timer)
+  }, [])
+
   return (
     <FormatProvider>
       <Routes>
-        <Route path="/overlay" element={<OverlayApp />} />
+        <Route path="/overlay" element={<LazyView><OverlayApp /></LazyView>} />
         <Route path="/" element={<Layout />}>
           <Route index element={<DamageCalculator />} />
           <Route path="teams" element={<TeamsPage />} />

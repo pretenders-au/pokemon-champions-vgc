@@ -3,7 +3,7 @@ import React from 'react';
 export type IconName =
   | 'chevron-right' | 'chevron-down' | 'chevron-up'
   | 'calculator' | 'users' | 'sliders-horizontal' | 'gauge'
-  | 'cloud-sun' | 'x' | 'zap' | 'search'
+  | 'cloud-sun' | 'x' | 'search'
   | 'plus' | 'pencil' | 'share' | 'trash-2' | 'users-round' | 'clipboard-paste'
   | 'sun' | 'moon' | 'arrow-left-right' | 'rotate-ccw' | 'scan-line'
   | 'check' | 'alert-triangle' | 'upload' | 'camera' | 'clipboard'
@@ -69,7 +69,6 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <line x1="6" y1="6" x2="18" y2="18" />
     </>
   ),
-  'zap': <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />,
   'search': (<><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></>),
   'plus': (<><path d="M5 12h14" /><path d="M12 5v14" /></>),
   'pencil': (

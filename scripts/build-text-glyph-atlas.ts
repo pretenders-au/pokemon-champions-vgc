@@ -140,7 +140,7 @@ interface LabeledCrop {
 
 function main(): void {
   const golden = JSON.parse(fs.readFileSync('training/player-golden.json', 'utf8'));
-  // Direct sqlite vocab (scan.repo pulls the app's sql.js DB layer, which tsx
+  // Direct sqlite vocab (scan.repo pulls the app's data layer, which tsx
   // can't load; same queries, key/label contract mirrors candidatesForLang).
   const db = new Database('vgc_pokemon.db', { readonly: true });
   const locOf = (table: string) => db.prepare(`SELECT name_zh AS zh, name_ja AS ja FROM ${table} WHERE name_en = ?`);

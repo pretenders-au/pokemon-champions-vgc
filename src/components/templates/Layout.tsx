@@ -4,6 +4,7 @@ import { useFormat } from '@/features/formats/FormatContext';
 import { useViewportMode } from '@/hooks/useViewportMode';
 import { ThemeToggle } from '@/design-system/arena';
 import ArenaShell from '@/components/templates/ArenaShell';
+import { LazyView } from '@/components/templates/LazyView';
 
 const Layout: React.FC = () => {
   const location = useLocation();
@@ -59,7 +60,7 @@ const Layout: React.FC = () => {
         </div>
       </header>
       <main className="flex-1 p-4">
-        <Outlet />
+        <LazyView resetKey={location.pathname}><Outlet /></LazyView>
       </main>
       <footer className="text-center text-xs text-ink-4 py-3 px-4">
         Not affiliated with Nintendo, Game Freak, or The Pokémon Company.

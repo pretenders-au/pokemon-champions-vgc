@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
-### Requirement: Direct database access for speed data
-The system SHALL provide a mechanism to fetch Pokémon speed data directly from the `calculated_speeds` table using Drizzle ORM.
+### Requirement: Direct access to speed data
+The system SHALL provide a mechanism to fetch Pokémon speed data as stored in the `calculated_speeds` table, through the Pokémon repository.
 
 #### Scenario: Successful data retrieval
 - **WHEN** the component initiates a query for the selected Regulation's speed tiers

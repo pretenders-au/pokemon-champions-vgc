@@ -11,7 +11,7 @@ const micro: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, letterSpac
 
 export function ArenaSpeedCompareView({
   compare, layout, youName, oppName, oppBaseSpe, youStage, oppStage, onYouStage, onOppStage, formula, trickRoom = false,
-  youSpeSp, onYouSpeSp,
+  youTailwind = false, oppTailwind = false, youSpeSp, onYouSpeSp,
 }: {
   compare: SpeedCompare;
   layout: 'columns' | 'stacked';
@@ -20,6 +20,7 @@ export function ArenaSpeedCompareView({
   onYouStage: (val: number) => void; onOppStage: (val: number) => void;
   formula: string;
   trickRoom?: boolean;
+  youTailwind?: boolean; oppTailwind?: boolean;
   /** Your Speed SP (0–32) — renders an inline wheel when a setter is supplied. */
   youSpeSp?: number; onYouSpeSp?: (val: number) => void;
 }) {
@@ -28,7 +29,10 @@ export function ArenaSpeedCompareView({
 
   const youCol = (
     <div style={{ minWidth: 0 }}>
-      <div style={{ ...micro, marginBottom: 6 }}>{`You — ${youName}`}</div>
+      <div style={{ ...micro, marginBottom: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+        <span>{`You — ${youName}`}</span>
+        {youTailwind && <Badge tone="field">Tailwind</Badge>}
+      </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
         {onYouSpeSp && (
           <div style={{ flex: '1 1 0', minWidth: 0, maxWidth: 120 }}>
@@ -62,8 +66,9 @@ export function ArenaSpeedCompareView({
 
   const oppCol = (
     <div style={{ minWidth: 0 }}>
-      <div style={{ ...micro, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ ...micro, marginBottom: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         <span>{`Opp — ${oppName} · Base Spe ${oppBaseSpe}`}</span>
+        {oppTailwind && <Badge tone="field">Tailwind</Badge>}
         {trickRoom && <Badge tone="field">Trick Room</Badge>}
       </div>
       <div style={{ width: 120, marginBottom: 8 }}>

@@ -2,11 +2,10 @@ import React, { useState } from 'react';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import StatGrid from '@/components/molecules/StatGrid';
 import { MoveData } from '@/components/molecules/MoveSearchSelect';
-import { POKEMON_PRESETS, PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
-import { PokemonConfig, BuildEditor, AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
+import { POKEMON_PRESETS } from '@/features/pokemon/utils/pokemon-presets';
+import { PokemonConfig, BuildEditor } from '@/features/pokemon/hooks/usePokemonEditor';
 import ShowdownImportModal from '@/components/organisms/ShowdownImportModal';
 import ShowdownExportModal from '@/components/organisms/ShowdownExportModal';
-import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { TeamImportSelector } from '@/features/calculator/components/TeamImportSelector';
 
 import { MoveSection } from '@/components/organisms/PokemonConfigForm/MoveSection';
@@ -35,20 +34,13 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
   title, sideColor, hideTypeOverride = false, enforceSpLimit = false,
   renderMoveActions
 }) => {
-  const {
-    selectPokemon: onSelectPokemon, selectPreset: onSelectPreset, importShowdown: onImportShowdown,
-    loadConfig: onLoadConfig, setSp: onSpChange, setNature: onNatureChange, toggleNature: onToggleNature,
-    setStage: onStageChange, setMove: onSelectMove, clearMove: onClearMove, setAbility: onAbilityChange,
-    setItem: onItemChange, setType: onTypeChange, toggleTypeOverride: onToggleTypeOverride,
-    toggleAegislashForm: onToggleAegislashForm, resetStats: onResetStats,
-  } = actions;
+  const { selectPreset, importShowdown, loadConfig } = actions;
   const [lastAppliedPreset, setLastAppliedPreset] = useState<string | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportText, setExportText] = useState('');
   const [isTeamSelectorOpen, setIsTeamSelectorOpen] = useState(false);
   const selectedPokemon = pokemonList.find(p => p.id === config.selectedId);
-  const pokemonTypes = [config.type1, config.type2].filter((t): t is string => !!t).map(t => t.toLowerCase());
   
   const availablePresets = selectedPokemon 
     ? POKEMON_PRESETS.filter(p => p.pokemonName === selectedPokemon.nameEn)
@@ -56,11 +48,7 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
 
   const handleExportShowdown = () => {
     if (!selectedPokemon) return;
-    const speciesName = config.form && selectedPokemon.id === AEGISLASH_ID
-      ? `${selectedPokemon.nameEn}-${config.form}`
-      : selectedPokemon.nameEn;
-    
-    const showdownText = formatShowdownSet(config, speciesName);
+    const showdownText = formatShowdownSet(config, selectedPokemon.nameEn);
     setExportText(showdownText);
     setIsExportModalOpen(true);
   };
@@ -70,11 +58,7 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
       <ShowdownImportModal 
         isOpen={isImportModalOpen} 
         onClose={() => setIsImportModalOpen(false)} 
-        onImport={(set) => {
-          if (onImportShowdown) {
-            onImportShowdown(set);
-          }
-        }} 
+        onImport={(set) => importShowdown?.(set)}
       />
       <ShowdownExportModal
         isOpen={isExportModalOpen}
@@ -90,7 +74,7 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
         
         {/* Actions Selection moved to top right */}
         <div className="flex gap-1.5 items-center justify-end shrink">
-          {onLoadConfig && (
+          {loadConfig && (
             <div className="relative shrink-0">
               <button
                 onClick={() => setIsTeamSelectorOpen(!isTeamSelectorOpen)}
@@ -115,7 +99,7 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
                     <TeamImportSelector 
                       pokemonList={pokemonList}
                       onSelect={(loadedConfig) => {
-                        onLoadConfig(loadedConfig);
+                        loadConfig(loadedConfig);
                         setIsTeamSelectorOpen(false);
                       }} 
                       onClose={() => setIsTeamSelectorOpen(false)}
@@ -132,7 +116,7 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
             </div>
           )}
 
-          {onImportShowdown && (
+          {importShowdown && (
             <div className="flex gap-1.5 shrink-0">
               <button
                 onClick={() => setIsImportModalOpen(true)}
@@ -162,8 +146,8 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
                     <button
                       key={preset.id}
                       onClick={() => {
-                        if (onSelectPreset) {
-                          onSelectPreset(preset);
+                        if (selectPreset) {
+                          selectPreset(preset);
                           setLastAppliedPreset(preset.name);
                           setTimeout(() => setLastAppliedPreset(null), 3000);
                         }
@@ -188,64 +172,16 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
         </div>
       </div>
 
-      <TopSection 
-        title={title}
-        selectedId={config.selectedId}
-        selectedPokemon={selectedPokemon}
-        form={config.form}
-        pokemonList={pokemonList}
-        item={config.item}
-        onSelectPokemon={onSelectPokemon}
-        onItemChange={onItemChange}
-      />
+      <TopSection title={title} config={config} actions={actions} selectedPokemon={selectedPokemon} pokemonList={pokemonList} />
 
       {/* 3. Stats Grid Section */}
       <div className="pt-2">
-        <StatGrid 
-          stats={{
-            hp: { base: config.baseHp, sp: config.spHp },
-            atk: { base: config.baseAtk, sp: config.spAtk },
-            def: { base: config.baseDef, sp: config.spDef },
-            spa: { base: config.baseSpa, sp: config.spSpa },
-            spd: { base: config.baseSpd, sp: config.spSpd },
-            spe: { base: config.baseSpe, sp: config.spSpe },
-          }}
-          nature={config.nature}
-          onToggleNature={onToggleNature}
-          onSpChange={onSpChange}
-          onStageChange={onStageChange}
-          stages={stages ?? { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }}
-          ability={config.activeAbility}
-          pokemonTypes={pokemonTypes}
-          enforceSpLimit={enforceSpLimit}
-          onResetStats={onResetStats}
-        />
+        <StatGrid config={config} actions={actions} stages={stages} enforceSpLimit={enforceSpLimit} />
       </div>
 
-      <MoveSection 
-        moves={config.moves}
-        moveList={moveList}
-        onSelectMove={onSelectMove}
-        onClearMove={onClearMove}
-        renderMoveActions={renderMoveActions}
-      />
+      <MoveSection moves={config.moves} moveList={moveList} actions={actions} renderMoveActions={renderMoveActions} />
 
-      <MetadataSection 
-        selectedId={config.selectedId}
-        form={config.form}
-        activeAbility={config.activeAbility}
-        abilities={config.abilities}
-        nature={config.nature}
-        isTypeOverridden={config.isTypeOverridden}
-        type1={config.type1}
-        type2={config.type2}
-        hideTypeOverride={hideTypeOverride}
-        onAbilityChange={onAbilityChange}
-        onNatureChange={onNatureChange}
-        onTypeChange={onTypeChange}
-        onToggleTypeOverride={onToggleTypeOverride}
-        onToggleAegislashForm={onToggleAegislashForm}
-      />
+      <MetadataSection config={config} actions={actions} hideTypeOverride={hideTypeOverride} />
     </div>
   );
 };

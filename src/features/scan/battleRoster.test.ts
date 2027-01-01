@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { readBattleRoster, saveBattleRoster, clearBattleRoster, formFamilyIds, buildLegalIdsResolver } from './battleRoster';
+import { readBattleId, readBattleRoster, saveBattleRoster, clearBattleRoster, formFamilyIds, buildLegalIdsResolver } from './battleRoster';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 
 const mon = (id: number, identifier: string): PokemonBaseStats =>
@@ -38,6 +38,17 @@ describe('battle roster store', () => {
     expect(readBattleRoster()).toBeNull();
     localStorage.setItem('scan.battleRoster', '["a","b"]');
     expect(readBattleRoster()).toBeNull();
+  });
+
+  it('every confirmed roster is a new battle, even the same six again; clearing one is not', () => {
+    saveBattleRoster([6, 479]);
+    const first = readBattleId();
+    saveBattleRoster([6, 479]);
+    const second = readBattleId();
+    expect(first).toBeTruthy();
+    expect(second).not.toBe(first);
+    clearBattleRoster();
+    expect(readBattleId()).toBe(second);
   });
 });
 

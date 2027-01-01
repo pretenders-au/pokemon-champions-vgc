@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
-import { scanFrame, ingestFrame } from './scanFrame';
+import { describe, it, expect, vi } from 'vitest';
+import { scanFrame } from './scanFrame';
 import type { RgbaImage, ReferenceEntry, ScanSide, SlotResult } from './types';
 import type { ScanMode } from './scanTargets';
 
@@ -74,12 +74,42 @@ describe('scan crops', () => {
   });
 });
 
-describe('ingestFrame', () => {
-  it('decodes the frame blob then scans', async () => {
-    const frame = { blob: new Blob(['x']), sourceKind: 'file' as const, capturedAt: 0 };
-    const { mode, slots } = await ingestFrame(frame, new Set([25]), battleDeps());
-    expect(mode).toBe('battle');
-    expect(slots.length).toBe(2);
+describe('team preview classification', () => {
+  function preview(opponents: number, score = 0.95) {
+    const classify = vi.fn(async () => [{ id: 25, score }]);
+    return {
+      ...battleDeps(),
+      detectScanTargets: () => ({
+        mode: 'team' as const, gameRect: null,
+        targets: Array.from({ length: opponents + 6 }, (_, i) => ({
+          box, side: (i < opponents ? 'opponent' : 'player') as ScanSide, hpPercent: null,
+        })),
+      }),
+      loadClassifier: async () => ({ classes: [25], classify }),
+      loadRefs: vi.fn(async () => []),
+      classify,
+    };
+  }
+
+  it('skips hidden player cards and descriptors when six confident opponents fill the grid', async () => {
+    const deps = preview(6);
+    const { slots } = await scanFrame(fakeImage, new Set([25]), deps);
+    expect(deps.classify).toHaveBeenCalledTimes(6);
+    expect(deps.loadRefs).not.toHaveBeenCalled();
+    expect(slots.every(s => s.side === 'opponent' && s.crop === fakeImage)).toBe(true);
+  });
+
+  it('keeps player cards visible to import and to the overlay after a short detection', async () => {
+    const ids = new Set([25]);
+    expect((await scanFrame(fakeImage, ids, preview(6), true)).slots).toHaveLength(12);
+    expect((await scanFrame(fakeImage, ids, preview(5))).slots[5].side).toBe('player');
+  });
+
+  it('loads descriptors once for all uncertain tiles and replaces the classifier scores', async () => {
+    const deps = preview(6, 0.4);
+    const { slots } = await scanFrame(fakeImage, new Set([25]), deps);
+    expect(deps.loadRefs).toHaveBeenCalledTimes(1);
+    expect(slots.map(s => s.candidates[0].score)).toEqual(Array(6).fill(0.9));
   });
 });
 

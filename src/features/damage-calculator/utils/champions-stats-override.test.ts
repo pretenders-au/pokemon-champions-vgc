@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mapToSmogonPokemon, mapToSmogonMove, mapToSmogonField, calculateSmogonDamage } from '@/features/damage-calculator/utils/damage-calc'
+import { remainingHP, mapToSmogonPokemon, mapToSmogonMove, mapToSmogonField, calculateSmogonDamage } from '@/features/damage-calculator/utils/damage-calc'
 import { championsStat, championsHP } from '@/features/pokemon/utils/champions-stats'
 
 const stateFor = (overrides: Record<string, unknown> = {}) => ({
@@ -31,6 +31,16 @@ describe('mapToSmogonPokemon Champions stat override', () => {
     expect(p.rawStats.atk).toBe(championsStat(100, 0, 1.1)) // 132
     expect(p.rawStats.spa).toBe(championsStat(100, 0, 0.9)) // 108
   })
+})
+
+it('every HP comes back from the percentage it is kept as', () => {
+  const lost: string[] = []
+  for (let base = 1; base <= 255; base++) {
+    const max = championsHP(base, 0)
+    for (let hp = 0; hp <= max; hp++) if (remainingHP(max, (hp / max) * 100) !== hp) lost.push(`${hp} of ${max}`)
+  }
+  expect(lost).toEqual([])
+  expect(mapToSmogonPokemon(stateFor({ hpPercent: (9 / 175) * 100 }), 'Garchomp', 'dragon', 'ground').originalCurHP).toBe(9)
 })
 
 describe('damage responds to SP investment (clone-safe: proves override reaches calculate())', () => {

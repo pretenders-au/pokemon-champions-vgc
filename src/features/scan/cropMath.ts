@@ -4,6 +4,17 @@ export interface Size { w: number; h: number }
 
 export type SpriteAnchor = 'left' | 'right';
 
+export function clampBox(box: TileBox, bounds: Size): TileBox {
+  const x = Math.max(0, Math.min(box.x, bounds.w - 1));
+  const y = Math.max(0, Math.min(box.y, bounds.h - 1));
+  return {
+    x,
+    y,
+    w: Math.max(1, Math.min(box.w, bounds.w - x)),
+    h: Math.max(1, Math.min(box.h, bounds.h - y)),
+  };
+}
+
 /**
  * Square sprite region of a team-preview card. Measured from real screenshots:
  * the mini-sprite can be ~1.25-1.6x wider than the card is tall, sits inset at
@@ -12,16 +23,9 @@ export type SpriteAnchor = 'left' | 'right';
  */
 export function spriteBoxFromTile(tile: TileBox, bounds: Size, anchor: SpriteAnchor = 'left'): TileBox {
   const side = Math.round(tile.h * 1.6);
-  let x = anchor === 'left' ? tile.x : tile.x + tile.w - side + Math.round(side * 0.25);
-  let y = tile.y - Math.round((side - tile.h) / 2);
-  x = Math.max(0, Math.min(x, bounds.w - 1));
-  y = Math.max(0, Math.min(y, bounds.h - 1));
-  return {
-    x,
-    y,
-    w: Math.max(1, Math.min(side, bounds.w - x)),
-    h: Math.max(1, Math.min(side, bounds.h - y)),
-  };
+  const x = anchor === 'left' ? tile.x : tile.x + tile.w - side + Math.round(side * 0.25);
+  const y = tile.y - Math.round((side - tile.h) / 2);
+  return clampBox({ x, y, w: side, h: side }, bounds);
 }
 
 /**

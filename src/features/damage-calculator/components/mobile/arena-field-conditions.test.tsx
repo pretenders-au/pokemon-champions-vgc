@@ -23,6 +23,16 @@ describe('ArenaFieldConditions', () => {
     expect(screen.queryByText('Weather')).toBeNull();
   });
 
+  it('asks how many targets a spread move has', () => {
+    const dispatch = vi.fn();
+    render(<ArenaFieldConditions state={sampleState} dispatch={dispatch} />);
+    expect(screen.getByText('Spread moves')).toBeTruthy();
+    fireEvent.click(screen.getByText('2 targets'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_SPREAD_TARGET', payload: true });
+    fireEvent.click(screen.getByText('1 target'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_SPREAD_TARGET', payload: false });
+  });
+
   it('Trick Room chip dispatches TOGGLE_TRICK_ROOM', () => {
     const dispatch = vi.fn();
     render(<ArenaFieldConditions state={sampleState} dispatch={dispatch} />);

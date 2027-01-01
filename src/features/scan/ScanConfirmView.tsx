@@ -79,12 +79,12 @@ const ScanConfirmView: React.FC<ScanConfirmViewProps> = ({
     return idx;
   }, [shown, entries]);
   const fixing = picked != null && shown.includes(picked) ? picked : derived;
-  const setFixing = setPicked;
   const [query, setQuery] = useState('');
 
   const nameOf = (id: number | null) => (id == null ? '—' : byId.get(id)?.nameEn ?? `#${id}`);
   const fixingEntry = entries[fixing] as ScanEntry | undefined;
   const fixingPos = shown.indexOf(fixing); // 1-based display position for the Slot pill
+  const candidates = availableCandidatesFor(entries, fixing);
 
   const slotState = (entry: ScanEntry) => {
     // Score the candidate actually selected, not the raw top one: a slot re-picked by the
@@ -156,7 +156,7 @@ const ScanConfirmView: React.FC<ScanConfirmViewProps> = ({
               <button
                 key={i}
                 aria-label={`Fix ${nameOf(entry.id)}`}
-                onClick={() => { setFixing(i); setQuery(''); }}
+                onClick={() => { setPicked(i); setQuery(''); }}
                 style={{
                   display: 'flex', flexDirection: 'column', gap: 2, padding: s.cardPad, borderRadius: 'var(--r-md)', cursor: 'pointer',
                   background: sel ? 'var(--accent-soft)' : 'var(--surface-card)',
@@ -244,7 +244,7 @@ const ScanConfirmView: React.FC<ScanConfirmViewProps> = ({
           <>
             <div style={micro}>Top candidates</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {availableCandidatesFor(entries, fixing).slice(0, 3).map((c) => {
+              {candidates.slice(0, 3).map((c) => {
                 const on = fixingEntry?.id === c.id;
                 return (
                   <button key={c.id} aria-label={`Use ${nameOf(c.id)}`} onClick={() => onPick(fixing, c.id)} style={rowBtn(on)}>
@@ -259,7 +259,7 @@ const ScanConfirmView: React.FC<ScanConfirmViewProps> = ({
                   </button>
                 );
               })}
-              {availableCandidatesFor(entries, fixing).length === 0 && (
+              {candidates.length === 0 && (
                 <div style={{ fontSize: s.micro + 1, color: 'var(--ink-4)' }}>No suggestions — type a name below.</div>
               )}
             </div>

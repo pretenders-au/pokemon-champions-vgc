@@ -1,25 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getDb } from '@/db';
-import { pokemon, formatPokemon, formats, calculatedSpeeds } from '@/db/schema';
-import { eq, desc, sql } from 'drizzle-orm';
+import { pokemonRepository } from '@/db/repositories/pokemon.repo';
 import SpeedTierTemplate from '@/components/templates/SpeedTierTemplate';
-import TierSection from '@/components/organisms/TierSection';
+import StatGridItem, { PokemonWithSpeeds } from '@/components/molecules/StatGridItem';
+import Typography from '@/components/atoms/Typography';
 import PokemonDetailModal, { FullPokemonDetail } from '@/components/organisms/PokemonDetailModal';
 import { useFormat } from '@/features/formats/FormatContext';
 import { useViewportMode } from '@/hooks/useViewportMode';
 import { ArenaSpeedTiers } from './ArenaSpeedTiers';
-import { ArenaSpeedTiersLandscape } from './ArenaSpeedTiersLandscape';
 
-export interface PokemonWithSpeeds {
-  id: number;
-  name: string;
-  nameZh: string | null;
-  baseSpeed: number;
-  maxPlus: number;
-  maxNeutral: number;
-  uninvested: number;
-  minMinus: number;
-}
+export type { PokemonWithSpeeds };
 
 const SpeedTierPage: React.FC = () => {
   const { format } = useFormat();
@@ -46,48 +35,11 @@ const SpeedTierPage: React.FC = () => {
       if (!selectedPokemonId) return;
 
       try {
-        const database = await getDb();
-        
-        // 1. Fetch current pokemon details
-        const [details] = await database
-          .select()
-          .from(pokemon)
-          .where(eq(pokemon.id, selectedPokemonId));
+        const details = await pokemonRepository.getPokemonById(selectedPokemonId);
 
         if (details) {
-          setDetailedPokemon(details as FullPokemonDetail);
-
-          // 2. Find other forms
-          // Strategy: Match by base identifier (e.g., 'charizard' in 'charizard-mega-x')
-          // Extract base name from identifier (before first dash)
-          const baseId = details.identifier.split('-')[0];
-          
-          const forms = await database
-            .select({
-              id: pokemon.id,
-              name: pokemon.nameEn,
-            })
-            .from(pokemon)
-            .where(eq(pokemon.identifier, baseId)) // Base form
-            .limit(20);
-
-          const variants = await database
-            .select({
-              id: pokemon.id,
-              name: pokemon.nameEn,
-            })
-            .from(pokemon)
-            .where(
-              sql`${pokemon.identifier} LIKE ${`${baseId}-%`}`
-            )
-            .limit(20);
-
-          // Combine and filter unique IDs
-          const allForms = [...forms, ...variants]
-            .filter((v, i, self) => i === self.findIndex((t) => t.id === v.id))
-            .map(f => ({ id: f.id, name: f.name || 'Unknown' }));
-
-          setOtherForms(allForms);
+          setDetailedPokemon(details);
+          setOtherForms(await pokemonRepository.getForms(details.identifier));
         }
       } catch (error) {
         console.error('Error fetching pokemon details:', error);
@@ -101,29 +53,7 @@ const SpeedTierPage: React.FC = () => {
     const fetchData = async () => {
       try {
         setIsLoading(true);
-        const database = await getDb();
-        const result = await database
-          .select({
-            id: pokemon.id,
-            name: pokemon.nameEn,
-            nameZh: pokemon.nameZh,
-            baseSpeed: pokemon.baseSpeed,
-            maxPlus: calculatedSpeeds.maxPlus,
-            maxNeutral: calculatedSpeeds.maxNeutral,
-            uninvested: calculatedSpeeds.uninvested,
-            minMinus: calculatedSpeeds.minMinus,
-          })
-          .from(pokemon)
-          .innerJoin(formatPokemon, eq(pokemon.id, formatPokemon.pokemonId))
-          .innerJoin(formats, eq(formatPokemon.formatId, formats.id))
-          .innerJoin(calculatedSpeeds, eq(pokemon.id, calculatedSpeeds.pokemonId))
-          .where(eq(formats.name, format))
-          .orderBy(desc(pokemon.baseSpeed));
-
-        setPokemonData(result.map((row: any) => ({
-          ...row,
-          name: row.name || 'Unknown'
-        })));
+        setPokemonData(await pokemonRepository.getSpeedTiers(format));
       } catch (error) {
         console.error('Error fetching speed tiers:', error);
       } finally {
@@ -152,21 +82,13 @@ const SpeedTierPage: React.FC = () => {
       }));
   }, [pokemonData]);
 
-  if (mode === 'arena-landscape') {
-    return (
-      <ArenaSpeedTiersLandscape
-        groups={groupedPokemon.map(g => ({ baseSpeed: g.baseSpeed, pokemon: g.pokemon }))}
-        isLoading={isLoading}
-        format={format}
-      />
-    );
-  }
-
-  if (isMobile) {
+  if (mode === 'arena-landscape' || isMobile) {
     return (
       <ArenaSpeedTiers
-        groups={groupedPokemon.map(g => ({ baseSpeed: g.baseSpeed, pokemon: g.pokemon }))}
+        portrait={isMobile}
+        groups={groupedPokemon}
         isLoading={isLoading}
+        format={format}
         onSelect={handleSelectPokemon}
         detail={detailedPokemon}
         otherForms={otherForms}
@@ -184,12 +106,17 @@ const SpeedTierPage: React.FC = () => {
       emptyMessage={`No speed data found for ${format}.`}
     >
       {groupedPokemon.map((group) => (
-        <TierSection 
-          key={group.baseSpeed} 
-          baseSpeed={group.baseSpeed} 
-          pokemon={group.pokemon} 
-          onSelectPokemon={handleSelectPokemon}
-        />
+        <div key={group.baseSpeed} className="bg-card border border-line rounded-xl overflow-hidden">
+          <div className="bg-inset px-4 py-2 border-b border-line">
+            <Typography variant="h2">Base {group.baseSpeed}</Typography>
+          </div>
+
+          <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {group.pokemon.map((p) => (
+              <StatGridItem key={p.id} pokemon={p} onSelect={handleSelectPokemon} />
+            ))}
+          </div>
+        </div>
       ))}
 
       {detailedPokemon && (

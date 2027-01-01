@@ -4,7 +4,6 @@ import { detectPlayerPanels } from './playerPanels';
 import { mergePlayerScan, type MergedPlayerScan } from './mergePlayerScan';
 import { blobToRgbaImage } from './imageLoading';
 import { loadPlayerScanVocab, type PlayerScanVocab } from '@/db/repositories/scan.repo';
-import type { PlayerScreenKind } from './playerTypes';
 import type { RgbaImage } from './types';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 
@@ -127,17 +126,6 @@ export function usePlayerTeamScan(pokemonList: PokemonBaseStats[], deps: PlayerT
     setVersion(v2 => v2 + 1);
   }, [deps]);
 
-  const removeImage = useCallback((kind: PlayerScreenKind) => {
-    if (kind === 'moves') {
-      movesScanRef.current = null; movesRgbaRef.current = null;
-      setMovesImage(IDLE_IMAGE);
-    } else {
-      statsScanRef.current = null; statsRgbaRef.current = null;
-      setStatsImage(IDLE_IMAGE);
-    }
-    setVersion(v => v + 1);
-  }, []);
-
   const reset = useCallback(() => {
     movesScanRef.current = null; statsScanRef.current = null;
     movesRgbaRef.current = null; statsRgbaRef.current = null;
@@ -157,7 +145,6 @@ export function usePlayerTeamScan(pokemonList: PokemonBaseStats[], deps: PlayerT
     busy: pending > 0,
     addFrame,
     setSlotSpecies,
-    removeImage,
     reset,
   };
 }

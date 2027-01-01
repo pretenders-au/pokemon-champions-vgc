@@ -77,7 +77,7 @@ export const TeamMemberGrid: React.FC<TeamMemberGridProps> = ({
               ))}
             </div>
 
-            <TeamMemberStatDisplay config={member.configuration} pokemonList={pokemonList} />
+            <TeamMemberStatDisplay config={member.configuration} />
           </div>
           <div className="bg-inset px-5 py-3 border-t border-line flex justify-between gap-2">
             <div className="flex gap-4">
@@ -122,7 +122,6 @@ export const TeamMemberGrid: React.FC<TeamMemberGridProps> = ({
           </div>
           <div className="w-full">
              <PokemonSearchSelect
-              label=""
               pokemonList={pokemonList}
               onSelect={onAddPokemon}
             />

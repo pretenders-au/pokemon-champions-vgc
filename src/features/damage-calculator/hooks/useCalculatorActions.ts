@@ -4,128 +4,59 @@ import { PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { MoveData } from '@/components/molecules/MoveSearchSelect';
 import { CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
-import { resolveSet, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
-import { appDex } from '@/features/pokemon/utils/appDex';
+import { buildMoves, importShowdown, type BuildData, type PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
+
+type Side = 'p1' | 'p2';
 
 export function useCalculatorActions(
   dispatch: React.Dispatch<CalcAction>,
   pokemonList: PokemonBaseStats[],
   moveList: MoveData[]
 ) {
-  const handleSelectPokemon = async (side: 'p1' | 'p2', p: PokemonBaseStats) => {
-    dispatch({ type: 'SELECT_POKEMON', payload: { side, pokemon: p } });
+  const changeSpecies = (type: 'SELECT_POKEMON' | 'SWAP_FORM') => async (side: Side, pokemon: PokemonBaseStats) => {
+    dispatch({ type, payload: { side, pokemon } });
     
     try {
-      const abilityNames = await pokemonRepository.getPokemonAbilities(p.id);
-      dispatch({ type: 'SET_ABILITIES', payload: { side, abilities: abilityNames } });
+      const abilities = await pokemonRepository.getPokemonAbilities(pokemon.id);
+      dispatch({ type: 'SET_ABILITIES', payload: { side, abilities } });
     } catch (error) {
       console.error('Failed to fetch abilities:', error);
     }
   };
 
-  // Mega evolve / revert: swap species fields but keep the side's build
-  // (moves, SP, nature, ranks, item, HP) — only the abilities refresh.
-  const handleSwapForm = async (side: 'p1' | 'p2', p: PokemonBaseStats) => {
-    dispatch({ type: 'SWAP_FORM', payload: { side, pokemon: p } });
+  /** What a stored build is loaded with. The abilities may be missing; the build still loads. */
+  const buildData = async (pokemon: PokemonBaseStats, moveNames: (string | undefined)[]): Promise<BuildData> => {
+    let abilities: string[] = [];
     try {
-      const abilityNames = await pokemonRepository.getPokemonAbilities(p.id);
-      dispatch({ type: 'SET_ABILITIES', payload: { side, abilities: abilityNames } });
-    } catch (error) {
-      console.error('Failed to fetch abilities:', error);
-    }
-  };
-
-  const handleSelectPreset = async (side: 'p1' | 'p2', preset: PokemonPreset) => {
-    const p = pokemonList.find(p => p.nameEn === preset.pokemonName);
-    if (!p) return;
-    
-    let abilityNames: string[] = [];
-    try {
-      abilityNames = await pokemonRepository.getPokemonAbilities(p.id);
+      abilities = await pokemonRepository.getPokemonAbilities(pokemon.id);
     } catch (e) {}
-
-    const movesData = preset.moves.map(mName => moveList.find(m => m.nameEn === mName) || null);
-
-    while (movesData.length < 4) {
-      movesData.push(null);
-    }
-
-    dispatch({
-      type: 'APPLY_PRESET',
-      payload: {
-        side,
-        pokemon: p,
-        abilities: abilityNames,
-        movesData: movesData.slice(0, 4),
-        preset
-      }
-    });
+    return { pokemon, abilities, movesData: buildMoves(moveNames, moveList) };
   };
 
-  const handleImportShowdown = async (side: 'p1' | 'p2', set: ParsedShowdownSet) => {
-    const result = await resolveSet(set, appDex(pokemonList, moveList));
-
-    // Loading one side aborts on the first failure, in the order set resolution
-    // reports them: species, ability, item, then moves.
-    if (!result.ok || result.errors.length > 0) {
-      const { kind, value } = result.errors[0];
-      alert(`Could not find ${KIND_LABEL[kind]} matching "${value}"`);
-      return;
-    }
-    const { corrections } = result;
-    const { pokemon: p, abilityNames, activeAbility, item, movesData } = result.resolved;
-
-    const updatedSet = {
-      ...set,
-      species: p.nameEn,
-      ability: activeAbility,
-      item: item,
-    };
-
-    dispatch({
-      type: 'IMPORT_SHOWDOWN_SET',
-      payload: {
-        side,
-        pokemon: p,
-        abilities: abilityNames,
-        movesData: movesData.slice(0, 4),
-        set: updatedSet
-      }
-    });
-
-    if (corrections.length > 0) {
-      window.dispatchEvent(new CustomEvent('showdown-imported', { detail: { side, corrections } }));
-    }
-
-    return corrections;
+  const handleSelectPreset = async (side: Side, preset: PokemonPreset) => {
+    const pokemon = pokemonList.find(p => p.nameEn === preset.pokemonName);
+    if (!pokemon) return;
+    const data = await buildData(pokemon, preset.moves);
+    dispatch({ type: 'APPLY_PRESET', payload: { side, ...data, preset } });
   };
 
-  const handleLoadConfig = async (side: 'p1' | 'p2', config: any) => {
-    const p = pokemonList.find(p => p.id === config.selectedId);
-    if (!p) return;
-    
-    let abilityNames: string[] = [];
-    try {
-      abilityNames = await pokemonRepository.getPokemonAbilities(p.id);
-    } catch (e) {}
-
-    const movesData = config.moves.map((m: any) => m ? (moveList.find(move => move.nameEn === m.nameEn) || null) : null);
-
-    while (movesData.length < 4) {
-      movesData.push(null);
-    }
-
-    dispatch({
-      type: 'LOAD_CONFIG',
-      payload: {
-        side,
-        config,
-        pokemon: p,
-        abilities: abilityNames,
-        movesData: movesData.slice(0, 4)
-      }
-    });
+  const handleLoadConfig = async (side: Side, config: PokemonConfig) => {
+    const pokemon = pokemonList.find(p => p.id === config.selectedId);
+    if (!pokemon) return;
+    const data = await buildData(pokemon, config.moves.map(m => m?.nameEn));
+    dispatch({ type: 'LOAD_CONFIG', payload: { side, ...data, config } });
   };
 
-  return { handleSelectPokemon, handleSwapForm, handleSelectPreset, handleImportShowdown, handleLoadConfig };
+  const handleImportShowdown = (side: Side, set: ParsedShowdownSet) =>
+    importShowdown(set, pokemonList, moveList, side, (payload) => dispatch({ type: 'IMPORT_SHOWDOWN_SET', payload: { side, ...payload } }));
+
+  return {
+    handleSelectPokemon: changeSpecies('SELECT_POKEMON'),
+    // Mega evolve / revert: swap species fields but keep the side's build
+    // (moves, SP, nature, ranks, item, HP) — only the abilities refresh.
+    handleSwapForm: changeSpecies('SWAP_FORM'),
+    handleSelectPreset,
+    handleImportShowdown,
+    handleLoadConfig,
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseShowdownSet } from '@/features/pokemon/utils/showdown-parser';
+import { parseShowdownSet, parseShowdownTeam } from '@/features/pokemon/utils/showdown-parser';
 
 describe('parseShowdownSet', () => {
   it('parses a standard Showdown export with EVs (values > 32)', () => {
@@ -99,6 +99,21 @@ Adamant Nature
     expect(parsed!.evs.spe).toBe(4);
   });
 
+  it('reads the nature however its line is written', () => {
+    const nature = (line: string) => parseShowdownSet(`Garchomp\n${line}\n- Nature Power`)!.nature;
+    for (const line of ['Adamant Nature', 'Adamant nature', 'Nature: Adamant', 'Adamant\u00a0Nature', 'Adamant (+ATK, -SPA) Nature']) expect(nature(line)).toBe('Adamant');
+    for (const line of ['固執 Nature', '固執 性格', '固執性格', '性格: 固執', '性格：固執']) expect(nature(line)).toBe('固執');
+  });
+
+  it('does not read a note as the nature', () => {
+    expect(parseShowdownSet('Garchomp\nJolly Nature\nCould also be Adamant nature\n- Earthquake')!.nature).toBe('Jolly');
+    expect(parseShowdownSet('Garchomp\nCould also be Adamant Nature\nJolly Nature\n- Earthquake')!.nature).toBe('Jolly');
+  });
+
+  it('hands on a nature line it cannot read, so that it is reported', () => {
+    expect(parseShowdownSet('Garchomp\nJolly / Adamant Nature\n- Earthquake')!.nature).toBe('Jolly / Adamant');
+  });
+
   it('returns null for empty string', () => {
     expect(parseShowdownSet('')).toBeNull();
     expect(parseShowdownSet('   \n  ')).toBeNull();
@@ -120,4 +135,10 @@ Ability: Intimidate
     expect(parsed!.ability).toBe('Regenerator');
     expect(parsed!.moves).toEqual(['Spore']);
   });
+});
+
+it('parseShowdownTeam does not take the title of a Showdown backup for a Pokémon', () => {
+  const text = '=== [gen9champions] Rain ===\n\nPelipper @ Damp Rock\n- Hurricane\n\nArchaludon\n\n=== [gen9champions] Sun ===\n\nTorkoal';
+  expect(parseShowdownTeam(text).map((s) => s.species)).toEqual(['Pelipper', 'Archaludon', 'Torkoal']);
+  expect(parseShowdownTeam('=== (Charizard) @ Charcoal\nTimid Nature')).toMatchObject([{ species: 'Charizard', item: 'Charcoal' }]); // a nickname
 });

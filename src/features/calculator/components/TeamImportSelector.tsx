@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTeams, TeamWithMembers, TeamMember } from '@/features/teams/hooks/useTeams';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import ItemImage from '@/components/atoms/ItemImage';
@@ -15,12 +16,6 @@ export const TeamImportSelector: React.FC<TeamImportSelectorProps> = ({ pokemonL
   const { teams, loading } = useTeams();
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (teams.length > 0 && !selectedTeamId) {
-      setSelectedTeamId(teams[0].id);
-    }
-  }, [teams, selectedTeamId]);
-
   if (loading) {
     return <div className="p-4 text-center text-ink-3 text-sm font-bold">Loading teams...</div>;
   }
@@ -30,17 +25,18 @@ export const TeamImportSelector: React.FC<TeamImportSelectorProps> = ({ pokemonL
       <div className="p-6 text-center space-y-3">
         <div className="text-sm font-bold text-ink-2">No teams found</div>
         <p className="text-xs text-ink-3">You don't have any saved teams yet.</p>
-        <a
-          href="/teams"
+        <Link
+          to="/teams"
           className="inline-block text-xs font-black text-accent bg-accent-soft hover:bg-accent-soft-hover px-4 py-2 rounded-lg transition-colors"
         >
           Go to team builder
-        </a>
+        </Link>
       </div>
     );
   }
 
-  const selectedTeam = teams.find(t => t.id === selectedTeamId);
+  const selectedTeam = teams.find(t => t.id === selectedTeamId) ?? teams[0];
+  if (selectedTeam.id !== selectedTeamId) setSelectedTeamId(selectedTeam.id); // it stays when another window adds one in front
 
   return (
     <div className="flex flex-col h-full bg-card rounded-xl">
@@ -49,7 +45,7 @@ export const TeamImportSelector: React.FC<TeamImportSelectorProps> = ({ pokemonL
           Select Team
         </label>
         <select
-          value={selectedTeamId || ''}
+          value={selectedTeam.id}
           onChange={(e) => setSelectedTeamId(e.target.value)}
           className="w-full h-10 bg-inset border border-line rounded-xl px-3 text-sm font-bold text-ink-2 outline-none focus:ring-2 focus:ring-accent/20"
         >
@@ -64,13 +60,13 @@ export const TeamImportSelector: React.FC<TeamImportSelectorProps> = ({ pokemonL
           Select Pokémon
         </label>
 
-        {selectedTeam?.members.length === 0 ? (
+        {selectedTeam.members.length === 0 ? (
           <div className="text-center py-4 text-xs font-bold text-ink-4">
             This team has no Pokémon yet.
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {selectedTeam?.members.map(member => {
+            {selectedTeam.members.map(member => {
               const p = pokemonList.find(poke => poke.id === member.configuration.selectedId);
               const displayName = p ? (p.nameZh ? `${p.nameZh} / ${p.nameEn}` : p.nameEn) : 'Unknown Pokémon';
 

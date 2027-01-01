@@ -1,19 +1,12 @@
 import React from 'react';
-
-type Tone = 'safe' | 'danger' | 'field';
-
-const TONES: Record<Tone, { fg: string; bg: string; bd: string; dot: string }> = {
-  safe:   { fg: 'var(--safe)', bg: 'var(--safe-soft)', bd: 'var(--safe-line)', dot: 'var(--safe)' },
-  danger: { fg: 'var(--danger)', bg: 'var(--danger-soft)', bd: 'var(--danger-line)', dot: 'var(--danger)' },
-  field:  { fg: 'var(--field)', bg: 'var(--field-soft)', bd: 'var(--field-line)', dot: 'var(--field)' },
-};
+import { TONES, type ArenaTone } from './tones';
 
 /**
  * KOVerdict — the KO-verdict badge beside the damage readout.
  * tone 'danger' guaranteed/likely KO, 'safe' survives, 'field' it-depends.
  */
 export function KOVerdict({ verdict = '2HKO', confidence = null, tone = 'danger', style = {} }: {
-  verdict?: string; confidence?: string | null; tone?: Tone; style?: React.CSSProperties;
+  verdict?: string; confidence?: string | null; tone?: Extract<ArenaTone, 'safe' | 'danger' | 'field'>; style?: React.CSSProperties;
 }) {
   const t = TONES[tone] || TONES.danger;
   return (
@@ -32,7 +25,7 @@ export function KOVerdict({ verdict = '2HKO', confidence = null, tone = 'danger'
         ...style,
       }}
     >
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.dot, flex: '0 0 auto' }} />
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.fg, flex: '0 0 auto' }} />
       <span style={{ fontSize: 13.5, fontWeight: 'var(--fw-bold)', color: t.fg, letterSpacing: 'var(--ls-tight)' }}>
         {verdict}
       </span>

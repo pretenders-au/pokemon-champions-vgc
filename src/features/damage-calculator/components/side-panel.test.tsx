@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import SidePanel from './SidePanel';
 import { initialSide } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
@@ -23,12 +23,13 @@ const state = {
   p2: { ...initialSide },
 } as unknown as CalcState;
 
-const renderPanel = (side: 'p1' | 'p2' = 'p1') => {
+const renderPanel = (side: 'p1' | 'p2' = 'p1', hpPercent = 100, move?: string) => {
+  const moves = [null, move ? { nameEn: move, nameZh: null, typeId: 1, damageClassId: 2 } as MoveData : null, null, null];
   const dispatch = vi.fn<(a: CalcAction) => void>();
   render(
     <SidePanel
       side={side}
-      state={state}
+      state={{ ...state, [side]: { ...state[side], hpPercent, moves } }}
       dispatch={dispatch}
       pokemonList={pokemonList}
       moveList={[] as MoveData[]}
@@ -64,6 +65,15 @@ describe('SidePanel wiring', () => {
     expect(lastAction()).toMatchObject({ type: 'SET_HP_PERCENT', payload: { side: 'p1' } });
   });
 
+  it('keeps the HP that was typed: the 15 of 150 must not turn into a 14', () => {
+    const { lastAction } = renderPanel();
+    fireEvent.change(screen.getByDisplayValue('183'), { target: { value: '15' } });
+    const { val } = (lastAction() as Extract<CalcAction, { type: 'SET_HP_PERCENT' }>).payload;
+    cleanup();
+    renderPanel('p1', val);
+    expect(screen.getByDisplayValue('15')).toBeTruthy();
+  });
+
   it('addresses the side it was rendered for', () => {
     const { lastAction } = renderPanel('p2');
     fireEvent.click(screen.getByRole('checkbox', { name: /reflect/i }));
@@ -73,5 +83,25 @@ describe('SidePanel wiring', () => {
   it('titles each side distinctly', () => {
     renderPanel('p1');
     expect(screen.getByText('Pokémon 1')).toBeDefined();
+  });
+
+  it.each([
+    ['Double Hit', 2, 2], ['Dragon Darts', 2, 2], ['Surging Strikes', 3, 3], ['Bullet Seed', 2, 5], ['Water Shuriken', 2, 5],
+    // each hit of these can miss, so they may stop after one
+    ['Triple Kick', 1, 3], ['Triple Axel', 1, 3], ['Population Bomb', 1, 10],
+  ])('asks how often %s hits: %i to %i times', (nameEn, min, max) => {
+    const { lastAction } = renderPanel('p1', 100, nameEn);
+    const box = screen.getByText('Hits').nextElementSibling as HTMLInputElement;
+    expect([box.min, box.max]).toEqual([String(min), String(max)]);
+    expect(box.value).toBe(String(Math.min(max, 3)));
+    for (const [typed, val] of [['99', max], ['0', min]]) {
+      fireEvent.change(box, { target: { value: typed } });
+      expect(lastAction()).toEqual({ type: 'SET_MOVE_HITS', payload: { side: 'p1', index: 1, val } });
+    }
+  });
+
+  it('does not ask it for other moves', () => {
+    renderPanel('p1', 100, 'Earthquake');
+    expect(screen.queryByText('Hits')).toBeNull();
   });
 });

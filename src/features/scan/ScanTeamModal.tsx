@@ -3,13 +3,12 @@ import Modal from '@/components/atoms/Modal';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import type { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { Button, Chip } from '@/design-system/arena';
-import { useTeamScan, type ScanEngine } from './useTeamScan';
+import type { ScanEngine } from './useTeamScan';
 import type { LegalIdsBySide } from './scanFrame';
-import { loadClassifier } from './classifier';
-import { filePickerSource, cameraSource } from './captureSource';
+import { useOpponentScanFlow } from './useOpponentScanFlow';
 import { toParsedSets } from './toParsedSets';
 import { formFamilyIds, buildLegalIdsResolver } from './battleRoster';
-import { seedRoster, opponentIdsFromEntries, updateEntryId, type ScanEntry } from './roster';
+import { opponentIdsFromEntries } from './roster';
 import CropStep from './CropStep';
 import ScanConfirmView, { SCAN_CONFIRM_MAX_SLOTS } from './ScanConfirmView';
 import ScanCorrectionsExport from './ScanCorrectionsExport';
@@ -74,52 +73,23 @@ const ScanTeamModal: React.FC<ScanTeamModalProps> = ({ isOpen, onClose, pokemonL
     () => buildLegalIdsResolver(fullLegalIds, maskIds, myMaskIds),
     [fullLegalIds, maskIds, myMaskIds],
   );
-  const byId = useMemo(() => new Map(pokemonList.map((p) => [p.id, p])), [pokemonList]);
-  const { status, slots, mode, error, scan, reset } = useTeamScan(legalIds);
+  const {
+    status, slots, mode, error, scan, byId, roster, setRoster,
+    pendingBlob, cropping, setCropping, runScan, setEntryId, resetFlow,
+    pickFile: startPick, pickCamera: startCamera,
+  } = useOpponentScanFlow({ pokemonList, legalIds, active: isOpen, includePlayerPreview: host.kind === 'import' });
   // Dev hook so a blob can be fed through the real pipeline from the console
   // (same pattern as ArenaPlayerScanReview's __playerScanDebug).
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__scanTeamDebug = { scan };
-  // Editable roster, decoupled from the raw scan slots so the user can add/remove entries.
-  const [roster, setRoster] = useState<ScanEntry[]>([]);
-  const [pendingBlob, setPendingBlob] = useState<Blob | null>(null);
-  const [cropping, setCropping] = useState(false);
   const [engine, setEngine] = useState<ScanEngine>(
     () => (localStorage.getItem('scan.engine') as ScanEngine | null) ?? 'auto',
   );
-
-  // Warm up the classifier as soon as the modal opens so load success/failure logs
-  // land in the console before the first scan runs.
-  React.useEffect(() => {
-    if (isOpen) void loadClassifier();
-  }, [isOpen]);
 
   const changeEngine = (value: ScanEngine) => {
     setEngine(value);
     localStorage.setItem('scan.engine', value);
   };
 
-  const startPick = async () => {
-    const frame = await filePickerSource.capture();
-    if (frame) {
-      setPendingBlob(frame.blob);
-      await scan(frame.blob);
-    }
-  };
-
-  const startCamera = async () => {
-    const frame = await cameraSource.capture();
-    if (frame) {
-      setPendingBlob(frame.blob);
-      await scan(frame.blob);
-    }
-  };
-
-  // Seed the editable roster from the scan results once a scan completes.
-  React.useEffect(() => {
-    if (status === 'done') setRoster(seedRoster(slots));
-  }, [status, slots]);
-
-  const setEntryId = (i: number, id: number | null) => setRoster((r) => updateEntryId(r, i, id));
   const removeEntry = (i: number) => setRoster((r) => r.filter((_, idx) => idx !== i));
   const addEntry = () => setRoster((r) => [...r, { id: null, candidates: [] }]);
 
@@ -161,10 +131,7 @@ const ScanTeamModal: React.FC<ScanTeamModalProps> = ({ isOpen, onClose, pokemonL
   const confirmsRoster = calc !== null && mode !== 'battle';
 
   const handleClose = () => {
-    reset();
-    setRoster([]);
-    setPendingBlob(null);
-    setCropping(false);
+    resetFlow();
     onClose();
   };
 
@@ -208,7 +175,7 @@ const ScanTeamModal: React.FC<ScanTeamModalProps> = ({ isOpen, onClose, pokemonL
         {status === 'done' && cropping && pendingBlob && (
           <CropStep
             blob={pendingBlob}
-            onCropped={(b) => { setCropping(false); setPendingBlob(b); scan(b); }}
+            onCropped={(b) => { setCropping(false); void runScan(b); }}
             onCancel={() => setCropping(false)}
           />
         )}

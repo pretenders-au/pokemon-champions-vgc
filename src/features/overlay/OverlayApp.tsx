@@ -23,14 +23,14 @@ import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 
 type View = 'idle' | 'scanning' | 'confirm' | 'calc' | 'error' | 'playerScan' | 'playerSaved';
 
+/** A button in the bar of a floating panel. */
+const barButton: React.CSSProperties = { border: '1px solid var(--line-2)', background: 'var(--surface-inset)', color: 'var(--ink-2)' };
+
 const OverlayApp: React.FC = () => {
   const { format } = useFormat();
   const pokemonList = usePokemonList(format);
   const { roster, confirmRoster } = useBattleRoster();
   const moveList = useMoveList();
-  // Restore-from-localStorage inside useTeams hydrates this WebView's in-memory
-  // DB with existing teams BEFORE any save — otherwise the persist effect would
-  // clobber localStorage['vgc_teams'] with only the new team.
   const { createTeam } = useTeams();
   const [playerFrame, setPlayerFrame] = useState<{ blob: Blob; seq: number } | null>(null);
   // The overlay panel has its own viewport, so the layout it hands the review card is read
@@ -40,6 +40,7 @@ const OverlayApp: React.FC = () => {
   const [errorReason, setErrorReason] = useState<'empty' | 'battle'>('empty');
   const [confirmSlots, setConfirmSlots] = useState<SlotResult[]>([]);
   const [scanSeq, setScanSeq] = useState(0);
+  const [activeId, setActiveId] = useState<number | null>(null);
   const [overlayDefender, setOverlayDefender] = useState<OverlayDefender | null>(null);
   // Hold-to-peek: the calc panel goes fully transparent while the button is held.
   const [peeking, setPeeking] = useState(false);
@@ -143,7 +144,7 @@ const OverlayApp: React.FC = () => {
     }
   }, [pokemonList]);
 
-  // A tap can land before sql.js finishes loading; finish it when data is up.
+  // A tap can land before the dex finishes loading; finish it when data is up.
   useEffect(() => {
     if (pokemonList.length > 0 && pendingBlob.current) {
       const blob = pendingBlob.current;
@@ -165,6 +166,7 @@ const OverlayApp: React.FC = () => {
       return;
     }
     if (readBattleRoster()) {
+      setOverlayDefender(null); // open it as it was left, without loading the last strip pick again
       setView('calc');
       overlayBridge.setWindowState('panel');
     } else {
@@ -188,6 +190,7 @@ const OverlayApp: React.FC = () => {
 
   const handleStripPick = useCallback((id: number) => {
     seqRef.current += 1;
+    setActiveId(id);
     setOverlayDefender({ id, hpPercent: null, seq: seqRef.current });
     setScanSeq(seqRef.current);
     setView('calc');
@@ -195,8 +198,9 @@ const OverlayApp: React.FC = () => {
   }, []);
 
   if (view === 'idle') {
+    const active = roster?.find((id) => activeId !== null && formFamilyIds([id], pokemonList).has(activeId)) ?? null; // it may have Mega Evolved
     return roster ? (
-      <StripView roster={roster} byId={byId} activeId={overlayDefender?.id ?? null} onPick={handleStripPick} />
+      <StripView roster={roster} byId={byId} activeId={active} onPick={handleStripPick} />
     ) : null;
   }
 
@@ -227,111 +231,102 @@ const OverlayApp: React.FC = () => {
     );
   }
 
-  if (view === 'playerScan' || view === 'playerSaved') {
-    return (
-      /* Backdrop tap MINIMIZES during a scan (state must survive the two-screen flow) — unlike calc, where it closes. */
-      <div className="w-full h-screen p-2" onClick={view === 'playerScan' ? minimizePlayerScan : cancelPlayerScan}>
-        <div
-          className="w-full h-full flex flex-col rounded-2xl overflow-hidden shadow-2xl"
-          style={{ background: 'var(--bg-page)', border: '1px solid var(--line-2)', opacity: peeking ? 0 : 1 }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center gap-2 px-3 h-8 shrink-0" style={{ borderBottom: '1px solid var(--line-1)', color: 'var(--ink-1)' }}>
-            <Icon name="scan-line" size={14} color="var(--accent)" />
-            <span className="text-xs font-bold">Scan my team</span>
-            <span className="flex-1" />
-            {view === 'playerScan' && (
-              <>
-                <button
-                  aria-label="Hold to peek at the game"
-                  onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setPeeking(true); }}
-                  onPointerUp={() => setPeeking(false)}
-                  onPointerCancel={() => setPeeking(false)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  className="text-[11px] px-2 py-1 rounded inline-flex items-center gap-1"
-                  style={{ border: '1px solid var(--line-2)', background: 'var(--surface-inset)', color: 'var(--ink-2)', touchAction: 'none' }}
-                >
-                  <Icon name="eye" size={12} color="var(--ink-2)" />Peek
-                </button>
-                <button aria-label="Minimize" onClick={minimizePlayerScan} className="text-[11px] px-2 py-1 rounded" style={{ border: '1px solid var(--line-2)', background: 'var(--surface-inset)', color: 'var(--ink-2)' }}>
-                  ▾
-                </button>
-              </>
-            )}
-          </div>
-          {view === 'playerSaved' ? (
-            <div className="flex-1 min-h-0 grid place-items-center p-3">
-              <div className="text-center space-y-3">
-                <div className="text-sm font-bold" style={{ color: 'var(--ink-1)' }}>Team saved</div>
-                <div className="text-xs" style={{ color: 'var(--ink-3)' }}>Find it on the Teams page — moves, item and EVs included.</div>
-                <button onClick={cancelPlayerScan} className="h-9 px-5 rounded-lg font-bold text-sm" style={{ background: 'var(--accent)', color: 'var(--navy-900)' }}>Done</button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 min-h-0 flex flex-col">
-              {saveError && (
-                <p className="text-sm px-3 pt-2 shrink-0" style={{ color: 'var(--danger)' }} role="alert">
-                  Saving failed — try again.
-                </p>
-              )}
-              <div className="flex-1 min-h-0">
-                <ArenaPlayerScanReview
-                  portrait={portrait}
-                  pokemonList={pokemonList}
-                  moveList={moveList}
-                  sources={[]}
-                  hint="Scanned from the game's team screens. To add the other screen (moves or stats), minimize this panel (▾), flip the screen in-game, and tap the bubble again."
-                  frame={playerFrame}
-                  onSave={(members) => void handlePlayerSave(members)}
-                  onCancel={cancelPlayerScan}
-                />
-              </div>
-            </div>
-          )}
+  /** A panel floating over the game: a bar with its title and buttons, and the content below it. */
+  const floatingPanel = (onBackdrop: () => void, bar: React.ReactNode, content: React.ReactNode) => (
+    <div className="w-full h-screen p-2" onClick={onBackdrop}>
+      <div
+        className="w-full h-full flex flex-col rounded-2xl overflow-hidden shadow-2xl"
+        style={{ background: 'var(--bg-page)', border: '1px solid var(--line-2)', opacity: peeking ? 0 : 1 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2 px-3 h-8 shrink-0" style={{ borderBottom: '1px solid var(--line-1)', color: 'var(--ink-1)' }}>
+          {bar}
         </div>
+        {content}
       </div>
+    </div>
+  );
+
+  const peekAndMinimize = (onMinimize: () => void) => (
+    <>
+      <button
+        aria-label="Hold to peek at the game"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setPeeking(true); }}
+        onPointerUp={() => setPeeking(false)}
+        onPointerCancel={() => setPeeking(false)}
+        onContextMenu={(e) => e.preventDefault()}
+        className="text-[11px] px-2 py-1 rounded inline-flex items-center gap-1"
+        style={{ ...barButton, touchAction: 'none' }}
+      >
+        <Icon name="eye" size={12} color="var(--ink-2)" />Peek
+      </button>
+      <button aria-label="Minimize" onClick={onMinimize} className="text-[11px] px-2 py-1 rounded" style={barButton}>
+        ▾
+      </button>
+    </>
+  );
+
+  if (view === 'playerScan' || view === 'playerSaved') {
+    return floatingPanel(
+      // Backdrop tap MINIMIZES during a scan (state must survive the two-screen flow) — unlike calc, where it closes.
+      view === 'playerScan' ? minimizePlayerScan : cancelPlayerScan,
+      <>
+        <Icon name="scan-line" size={14} color="var(--accent)" />
+        <span className="text-xs font-bold">Scan my team</span>
+        <span className="flex-1" />
+        {view === 'playerScan' && peekAndMinimize(minimizePlayerScan)}
+      </>,
+      view === 'playerSaved' ? (
+        <div className="flex-1 min-h-0 grid place-items-center p-3">
+          <div className="text-center space-y-3">
+            <div className="text-sm font-bold" style={{ color: 'var(--ink-1)' }}>Team saved</div>
+            <div className="text-xs" style={{ color: 'var(--ink-3)' }}>Find it on the Teams page — moves, item and EVs included.</div>
+            <button onClick={cancelPlayerScan} className="h-9 px-5 rounded-lg font-bold text-sm" style={{ background: 'var(--accent)', color: 'var(--navy-900)' }}>Done</button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col">
+          {saveError && (
+            <p className="text-sm px-3 pt-2 shrink-0" style={{ color: 'var(--danger)' }} role="alert">
+              Saving failed — try again.
+            </p>
+          )}
+          <div className="flex-1 min-h-0">
+            <ArenaPlayerScanReview
+              portrait={portrait}
+              pokemonList={pokemonList}
+              moveList={moveList}
+              sources={[]}
+              hint="Scanned from the game's team screens. To add the other screen (moves or stats), minimize this panel (▾), flip the screen in-game, and tap the bubble again."
+              frame={playerFrame}
+              onSave={(members) => void handlePlayerSave(members)}
+              onCancel={cancelPlayerScan}
+            />
+          </div>
+        </div>
+      ),
     );
   }
 
   if (view === 'calc') {
-    return (
-      <div className="w-full h-screen p-2" onClick={closePanel}>
-        <div
-          className="w-full h-full flex flex-col rounded-2xl overflow-hidden shadow-2xl"
-          style={{ background: 'var(--bg-page)', border: '1px solid var(--line-2)', opacity: peeking ? 0 : 1 }}
-          onClick={(e) => e.stopPropagation()}
+    return floatingPanel(
+      closePanel,
+      <>
+        <span className="text-xs font-bold">Damage · floating over battle</span>
+        <span className="flex-1" />
+        <button
+          aria-label="Scan new team"
+          onClick={rescan}
+          className="text-[11px] px-2 py-1 rounded inline-flex items-center gap-1"
+          style={barButton}
         >
-          <div className="flex items-center gap-2 px-3 h-8 shrink-0" style={{ borderBottom: '1px solid var(--line-1)', color: 'var(--ink-1)' }}>
-            <span className="text-xs font-bold">Damage · floating over battle</span>
-            <span className="flex-1" />
-            <button
-              aria-label="Scan new team"
-              onClick={rescan}
-              className="text-[11px] px-2 py-1 rounded inline-flex items-center gap-1"
-              style={{ border: '1px solid var(--line-2)', background: 'var(--surface-inset)', color: 'var(--ink-2)' }}
-            >
-              <Icon name="scan-line" size={12} color="var(--ink-2)" />Scan new team
-            </button>
-            <button
-              aria-label="Hold to peek at the game"
-              onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setPeeking(true); }}
-              onPointerUp={() => setPeeking(false)}
-              onPointerCancel={() => setPeeking(false)}
-              onContextMenu={(e) => e.preventDefault()}
-              className="text-[11px] px-2 py-1 rounded inline-flex items-center gap-1"
-              style={{ border: '1px solid var(--line-2)', background: 'var(--surface-inset)', color: 'var(--ink-2)', touchAction: 'none' }}
-            >
-              <Icon name="eye" size={12} color="var(--ink-2)" />Peek
-            </button>
-            <button aria-label="Minimize" onClick={closePanel} className="text-[11px] px-2 py-1 rounded" style={{ border: '1px solid var(--line-2)', background: 'var(--surface-inset)', color: 'var(--ink-2)' }}>
-              ▾
-            </button>
-          </div>
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <DamageCalculatorPage overlayDefender={overlayDefender} overlayHosted />
-          </div>
-        </div>
-      </div>
+          <Icon name="scan-line" size={12} color="var(--ink-2)" />Scan new team
+        </button>
+        {peekAndMinimize(closePanel)}
+      </>,
+      <div className="flex-1 min-h-0 overflow-hidden">
+        <DamageCalculatorPage overlayDefender={overlayDefender} onDefenderChange={setActiveId} overlayHosted />
+      </div>,
     );
   }
 

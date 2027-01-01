@@ -8,12 +8,20 @@ interface CropStepProps {
   onCancel: () => void;
 }
 
+type Corner = 'nw' | 'ne' | 'sw' | 'se';
 type DragMode =
   | { kind: 'move'; startX: number; startY: number; box: TileBox }
-  | { kind: 'resize'; corner: 'nw' | 'ne' | 'sw' | 'se'; startX: number; startY: number; box: TileBox };
+  | { kind: 'resize'; corner: Corner; startX: number; startY: number; box: TileBox };
 
 const HANDLE_SIZE = 40;
+const HALF = -HANDLE_SIZE / 2;
 const MIN_BOX = 20;
+const CORNERS: Array<{ id: Corner; sx: 0 | 1; sy: 0 | 1; style: React.CSSProperties }> = [
+  { id: 'nw', sx: 1, sy: 1, style: { left: HALF, top: HALF, cursor: 'nwse-resize' } },
+  { id: 'ne', sx: 0, sy: 1, style: { right: HALF, top: HALF, cursor: 'nesw-resize' } },
+  { id: 'sw', sx: 1, sy: 0, style: { left: HALF, bottom: HALF, cursor: 'nesw-resize' } },
+  { id: 'se', sx: 0, sy: 0, style: { right: HALF, bottom: HALF, cursor: 'nwse-resize' } },
+];
 
 /** Hand-rolled draggable/resizable crop rectangle over the picked image. */
 const CropStep: React.FC<CropStepProps> = ({ blob, onCropped, onCancel }) => {
@@ -54,7 +62,7 @@ const CropStep: React.FC<CropStepProps> = ({ blob, onCropped, onCancel }) => {
     dragRef.current = { kind: 'move', startX: e.clientX, startY: e.clientY, box };
   };
 
-  const onHandlePointerDown = (corner: 'nw' | 'ne' | 'sw' | 'se') => (e: React.PointerEvent<HTMLDivElement>) => {
+  const onHandlePointerDown = (corner: Corner) => (e: React.PointerEvent<HTMLDivElement>) => {
     if (!box) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -72,13 +80,14 @@ const CropStep: React.FC<CropStepProps> = ({ blob, onCropped, onCancel }) => {
       return;
     }
 
-    const { corner, box: startBox } = drag;
-    let { x, y, w, h } = startBox;
-    if (corner === 'nw') { x = startBox.x + dx; y = startBox.y + dy; w = startBox.w - dx; h = startBox.h - dy; }
-    else if (corner === 'ne') { y = startBox.y + dy; w = startBox.w + dx; h = startBox.h - dy; }
-    else if (corner === 'sw') { x = startBox.x + dx; w = startBox.w - dx; h = startBox.h + dy; }
-    else { w = startBox.w + dx; h = startBox.h + dy; }
-    setBox(clampBox({ x, y, w, h }));
+    const { corner, box: b } = drag;
+    const { sx, sy } = CORNERS.find((c) => c.id === corner)!;
+    setBox(clampBox({
+      x: b.x + sx * dx,
+      y: b.y + sy * dy,
+      w: b.w + (sx ? -dx : dx),
+      h: b.h + (sy ? -dy : dy),
+    }));
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -133,22 +142,9 @@ const CropStep: React.FC<CropStepProps> = ({ blob, onCropped, onCancel }) => {
             style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
             onPointerDown={onMovePointerDown}
           >
-            <div
-              style={{ ...handleStyle, left: -HANDLE_SIZE / 2, top: -HANDLE_SIZE / 2, cursor: 'nwse-resize' }}
-              onPointerDown={onHandlePointerDown('nw')}
-            />
-            <div
-              style={{ ...handleStyle, right: -HANDLE_SIZE / 2, top: -HANDLE_SIZE / 2, cursor: 'nesw-resize' }}
-              onPointerDown={onHandlePointerDown('ne')}
-            />
-            <div
-              style={{ ...handleStyle, left: -HANDLE_SIZE / 2, bottom: -HANDLE_SIZE / 2, cursor: 'nesw-resize' }}
-              onPointerDown={onHandlePointerDown('sw')}
-            />
-            <div
-              style={{ ...handleStyle, right: -HANDLE_SIZE / 2, bottom: -HANDLE_SIZE / 2, cursor: 'nwse-resize' }}
-              onPointerDown={onHandlePointerDown('se')}
-            />
+            {CORNERS.map((c) => (
+              <div key={c.id} style={{ ...handleStyle, ...c.style }} onPointerDown={onHandlePointerDown(c.id)} />
+            ))}
           </div>
         )}
       </div>

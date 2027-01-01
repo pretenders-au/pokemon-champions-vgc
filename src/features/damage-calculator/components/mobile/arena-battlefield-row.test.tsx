@@ -73,4 +73,25 @@ describe('ArenaBattlefieldRow', () => {
     fireEvent.click(screen.getByText('Fairy Aura'));
     expect(dispatch).toHaveBeenCalledWith({ type: 'TOGGLE_FIELD_AURA', payload: 'isFairyAura' });
   });
+
+  it('picking a weather or terrain closes its sheet; the auras stay open, as several can be on', () => {
+    render(<ArenaBattlefieldRow state={{ ...sampleState, weather: 'Rain', isDarkAura: true }} dispatch={vi.fn()} />);
+    /** The chips of the open sheet, each with the tone it is lit in. */
+    const options = () => [...document.querySelectorAll<HTMLElement>('[aria-hidden="false"] button:not([aria-label=Close])')]
+      .map((b) => b.textContent + (/--(accent|field)-soft/.exec(b.style.background)?.[1] ?? ''));
+
+    fireEvent.click(screen.getByText('Rain'));
+    expect(options()).toEqual(['None', 'Sun', 'Rainfield', 'Sandstorm', 'Snow']);
+    fireEvent.click(screen.getByText('Snow'));
+    expect(options()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Terrain' }));
+    expect(options()).toEqual(['Noneaccent', 'Electric', 'Grassy', 'Misty', 'Psychic']);
+    fireEvent.click(screen.getByText('Misty'));
+    expect(options()).toEqual([]);
+
+    fireEvent.click(screen.getByText('Auras'));
+    fireEvent.click(screen.getByText('Aura Break'));
+    expect(options()).toEqual(['Fairy Aura', 'Dark Auraaccent', 'Aura Break']);
+  });
 });

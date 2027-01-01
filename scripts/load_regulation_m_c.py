@@ -17,7 +17,7 @@ One idempotent pass, in dependency order:
    Meowth is not), so Galarian Farfetch'd is left out even though Sirfetch'd is in.
 
 Run:  python3 scripts/load_regulation_m_c.py
-Then: npx tsx scripts/seed-calculated-speeds.ts && cp vgc_pokemon.db public/vgc_pokemon.db
+Then: npx tsx scripts/seed-calculated-speeds.ts && npx tsx scripts/build-app-data.ts
 """
 import sqlite3
 

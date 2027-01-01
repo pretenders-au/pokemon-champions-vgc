@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePokemonList } from '@/features/pokemon/hooks/useDex';
 import { useFormat } from '@/features/formats/FormatContext';
@@ -6,19 +6,13 @@ import { Icon } from '@/design-system/arena';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import CropStep from '@/features/scan/CropStep';
 import OneTapCaptureToggle from '@/features/scan/OneTapCaptureToggle';
-import ScanConfirmView, { SCAN_CONFIRM_MAX_SLOTS } from '@/features/scan/ScanConfirmView';
+import ScanConfirmView from '@/features/scan/ScanConfirmView';
 import ScanCorrectionsExport from '@/features/scan/ScanCorrectionsExport';
 import { recordCorrections } from '@/features/scan/corrections';
-import { useTeamScan } from '@/features/scan/useTeamScan';
-import { filePickerSource, cameraSource } from '@/features/scan/captureSource';
+import { useOpponentScanFlow } from '@/features/scan/useOpponentScanFlow';
 import { normalizeImageBlob } from '@/features/scan/imageLoading';
 import { saveBattleRoster } from '@/features/scan/battleRoster';
-import {
-  seedRoster,
-  opponentIdsFromEntries,
-  updateEntryId,
-  type ScanEntry,
-} from '@/features/scan/roster';
+import { opponentIdsFromEntries } from '@/features/scan/roster';
 
 
 const micro: React.CSSProperties = {
@@ -48,30 +42,15 @@ const ScanOpponentPage: React.FC = () => {
   const pokemonList = usePokemonList(format);
 
   const legalIds = useMemo(() => new Set(pokemonList.map((p) => p.id)), [pokemonList]);
-  const byId = useMemo(() => new Map(pokemonList.map((p) => [p.id, p])), [pokemonList]);
-  const { status, slots, error, scan, reset } = useTeamScan(legalIds);
-
-  const [roster, setRoster] = useState<ScanEntry[]>([]);
-  const [pendingBlob, setPendingBlob] = useState<Blob | null>(null);
-  const [cropping, setCropping] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  // Seed the editable roster from the opponent slots once a scan completes,
-  // capped to the six the grid displays so confirm-and-save can only persist
-  // what the user can see. (Which slot to review first is ScanConfirmView's
-  // business now.)
-  useEffect(() => {
-    if (status === 'done') {
-      setRoster(seedRoster(slots).filter((e) => e.side !== 'player').slice(0, SCAN_CONFIRM_MAX_SLOTS));
-    }
-  }, [status, slots]);
+  const {
+    status, error, byId, roster, pendingBlob, cropping, setCropping,
+    runScan: scanBlob, pickFile, pickCamera, setEntryId, resetFlow,
+  } = useOpponentScanFlow({ pokemonList, legalIds, opponentOnly: true, onBeforeScan: () => setSaved(false) });
 
   const runScan = async (blob: Blob) => {
-    blob = await normalizeImageBlob(blob); // dropped/pasted HEIC -> displayable PNG
-    setPendingBlob(blob); setSaved(false); await scan(blob);
+    await scanBlob(await normalizeImageBlob(blob)); // dropped/pasted HEIC -> displayable PNG
   };
-  const pickFile = async () => { const f = await filePickerSource.capture(); if (f) await runScan(f.blob); };
-  const pickCamera = async () => { const f = await cameraSource.capture(); if (f) await runScan(f.blob); };
   const pasteImage = async () => {
     try {
       const items = await navigator.clipboard.read();
@@ -87,9 +66,6 @@ const ScanOpponentPage: React.FC = () => {
     if (file) void runScan(file);
   };
 
-  const setEntryId = (index: number, id: number | null) =>
-    setRoster((entries) => updateEntryId(entries, index, id));
-
   const confirmAndSave = () => {
     const ids = opponentIdsFromEntries(roster);
     if (ids.length === 0) return;
@@ -98,7 +74,7 @@ const ScanOpponentPage: React.FC = () => {
     setSaved(true);
   };
 
-  const restart = () => { reset(); setRoster([]); setPendingBlob(null); setCropping(false); setSaved(false); };
+  const restart = () => { resetFlow(); setSaved(false); };
   const step = status === 'done' && !error ? 'confirm' : status === 'scanning' ? 'detect' : 'upload';
   const stepIdx = step === 'confirm' ? 1 : 0;
   const showBack = step !== 'upload' && !saved;

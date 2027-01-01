@@ -5,6 +5,8 @@ import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { natureArrows } from '@/features/pokemon/utils/pokemon-natures';
+import { STATS, spSpread } from '@/features/pokemon/utils/stats';
+import { typeChip } from './cardParts';
 
 export interface ArenaTeamsLandscapeProps {
   teams: TeamWithMembers[];
@@ -12,22 +14,17 @@ export interface ArenaTeamsLandscapeProps {
   loading: boolean;
   error: string | null;
   onNew: () => void;          // open the full-screen "new team" import view
-  onEdit: (id: string) => void; // open the 3b import page in edit mode
+  onEdit: (team: TeamWithMembers) => void; // open the 3b import page in edit mode
   onDelete: (id: string, name: string) => void;
   onExport: (team: TeamWithMembers) => void;
-  onReviewMon: (teamId: string, memberId: string) => void; // open the 3c Review & save screen
+  onReviewMon: (team: TeamWithMembers, member: TeamWithMembers['members'][number]) => void; // open the 3c Review & save screen
   focusId?: string | null;    // team to select after a create
 }
 
-const SP_FIELDS: [keyof PokemonConfig, string][] = [
-  ['spHp', 'H'], ['spAtk', 'A'], ['spDef', 'B'], ['spSpa', 'C'], ['spSpd', 'D'], ['spSpe', 'S'],
-];
-
 /** Which of a member's two source screens have been filled in. */
 export function memberFlags(c: PokemonConfig): { hasStats: boolean; hasMoves: boolean } {
-  const totalSp = c.spHp + c.spAtk + c.spDef + c.spSpa + c.spSpd + c.spSpe;
   return {
-    hasStats: totalSp > 0,
+    hasStats: STATS.some((s) => c[s.spKey] > 0),
     hasMoves: c.moves.some((m) => !!m?.nameEn),
   };
 }
@@ -49,15 +46,6 @@ const dashHint: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 7, marginTop: 10, padding: '7px 9px',
   borderRadius: 'var(--r-sm)', border: '1px dashed var(--line-2)', color: 'var(--ink-4)', fontSize: 11, fontWeight: 600,
 };
-
-function typeChip(type: string): React.CSSProperties {
-  const c = `var(--type-${type})`;
-  return {
-    display: 'inline-flex', alignItems: 'center', height: 21, padding: '0 8px', borderRadius: 'var(--r-xs)',
-    fontFamily: 'var(--font-ui)', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap',
-    color: c, background: `color-mix(in srgb, ${c} 15%, transparent)`, border: `1px solid color-mix(in srgb, ${c} 38%, transparent)`,
-  };
-}
 
 /**
  * ArenaTeamsLandscape — the landscape master-detail Teams screen (Turn 3 of the
@@ -146,7 +134,7 @@ export const ArenaTeamsLandscape: React.FC<ArenaTeamsLandscapeProps> = ({
                   <Badge tone={teamCompleteness(selected.members).complete ? 'safe' : 'accent'}>{selected.members.length}/6</Badge>
                   <span style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 700, color: 'var(--ink-1)', letterSpacing: 'var(--ls-tight)', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selected.name}</span>
                   <span style={{ flex: 1 }} />
-                  <button onClick={() => onEdit(selected.id)} aria-label="Edit team" style={{ width: 34, height: 34, flex: 'none', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}>
+                  <button onClick={() => onEdit(selected)} aria-label="Edit team" style={{ width: 34, height: 34, flex: 'none', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}>
                     <Icon name="pencil" size={15} color="var(--ink-2)" />
                   </button>
                   <button onClick={() => onDelete(selected.id, selected.name)} aria-label="Delete team" style={{ width: 34, height: 34, flex: 'none', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', background: 'var(--danger-soft)', border: '1px solid var(--danger-line)', color: 'var(--danger)', cursor: 'pointer' }}>
@@ -170,9 +158,9 @@ export const ArenaTeamsLandscape: React.FC<ArenaTeamsLandscapeProps> = ({
                     const c = m.configuration;
                     const { hasStats, hasMoves } = memberFlags(c);
                     const natureStr = natureArrows(c.nature);
-                    const spStr = SP_FIELDS.filter(([k]) => (c[k] as number) > 0).map(([k, l]) => `${l} ${c[k]}`).join('  ·  ');
+                    const spStr = spSpread(c).join('  ·  ');
                     return (
-                      <div key={i} onClick={() => onReviewMon(selected.id, m.id)} title="Review & edit" style={{ padding: '11px 12px', borderRadius: 'var(--r-md)', background: 'var(--surface-card)', border: '1px solid var(--line-1)', cursor: 'pointer' }}>
+                      <div key={i} onClick={() => onReviewMon(selected, m)} title="Review & edit" style={{ padding: '11px 12px', borderRadius: 'var(--r-md)', background: 'var(--surface-card)', border: '1px solid var(--line-1)', cursor: 'pointer' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <div style={{ width: 40, height: 40, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', borderRadius: 8, overflow: 'hidden' }}>
                             <Sprite dex={c.selectedId} size={36} />

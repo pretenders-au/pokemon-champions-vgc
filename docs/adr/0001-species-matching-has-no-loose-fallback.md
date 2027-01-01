@@ -105,6 +105,33 @@ Two known gaps, neither reachable today: the cosmetic three reuse the male thumb
 has no female official artwork), and no `pokemon_moves` rows were added for any Female row —
 the scan classifier cannot predict these ids, and the calculator's move picker is unscoped.
 
+### Follow-up: names the dex spells out further (2027-01-01)
+
+The Pokémon editor's own import had kept the hand-rolled chain of *Context*. Moving it to set
+resolution stopped its wrong matches, and also lost what only the prefix fallback had read:
+Showdown leaves a default form unnamed (`Palafin`, `Mimikyu`, `Lycanroc`) where the dex spells it
+out (`Palafin (Zero)`). Team imports had never read those names.
+
+`matchSpecies` now has two more exact rules, both reported as corrections:
+
+- **A species name alone is its default form**, in English and in Chinese: the row whose id is the
+  National Dex number, since other forms start at 10001.
+- **A form that only looks different is its species' row** (`Vivillon-Ocean`, `Maushold-Four`), or
+  the row the dex has for that look (`Squawkabilly-Blue`). `@smogon/calc` lists every form with
+  stats or types of its own, so a species with one is left out of this rule: `Gourgeist-Super` and
+  `Floette-Eternal` stay unrecognised until the dex has their rows.
+
+This is not the rejected fallback: neither rule can give a form the numbers of another one.
+
+The fuzzy match is stricter: a name `@smogon/calc` knows is no typo for another species, so a
+Pokémon the format doesn't have is unrecognised. `Gastrodon` used to become `Bastiodon`. Chinese
+names have no such check yet: the list only holds the format's own names.
+
+Set resolution also takes "Nickname (Species)" as a whole when that is a dex name, because this
+app's own export writes `Rotom (Wash)`. Every legal Pokémon of the four regulations is now read
+back from its export: 356 of 356 in M-D, against 311 without these rules, and 347 with the prefix
+fallback, which turned the other nine into another Pokémon.
+
 ## Do not re-suggest
 
 Re-adding a prefix/`includes` species fallback to make F-form imports work. It has been

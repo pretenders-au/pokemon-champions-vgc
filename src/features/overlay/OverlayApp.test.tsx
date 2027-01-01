@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 
-const mon = (id: number, nameEn: string) => ({ id, nameEn, identifier: nameEn.toLowerCase() } as PokemonBaseStats);
+const mon = (id: number, nameEn: string, identifier = nameEn.toLowerCase()) => ({ id, nameEn, identifier } as PokemonBaseStats);
 
 const bridgeMock = vi.hoisted(() => ({
   isAvailable: () => true,
@@ -20,7 +20,7 @@ const createTeamMock = vi.hoisted(() => vi.fn(async () => 'team-1'));
 
 vi.mock('./overlayBridge', () => ({ overlayBridge: bridgeMock }));
 vi.mock('@/features/pokemon/hooks/useDex', () => ({
-  usePokemonList: () => [mon(445, 'Garchomp'), mon(823, 'Corviknight')],
+  usePokemonList: () => [mon(445, 'Garchomp'), mon(823, 'Corviknight'), mon(10058, 'Mega Garchomp', 'garchomp-mega')],
   useMoveList: () => [],
 }));
 vi.mock('../formats/FormatContext', () => ({ useFormat: () => ({ format: 'reg-h' }) }));
@@ -50,7 +50,10 @@ vi.mock('../scan/ArenaPlayerScanReview', () => ({
   ),
 }));
 vi.mock('@/pages/DamageCalculator', () => ({
-  default: ({ overlayDefender }: any) => <div data-testid="calc">{overlayDefender ? `${overlayDefender.id}:${String(overlayDefender.hpPercent)}` : 'no-defender'}</div>,
+  default: ({ overlayDefender, onDefenderChange }: any) => {
+    (globalThis as any).__defender = onDefenderChange;
+    return <div data-testid="calc">{overlayDefender ? `${overlayDefender.id}:${String(overlayDefender.hpPercent)}` : 'no-defender'}</div>;
+  },
 }));
 
 import OverlayApp from './OverlayApp';
@@ -119,6 +122,29 @@ describe('OverlayApp', () => {
     fireEvent.click(screen.getByRole('button', { name: /Corviknight/ }));
     expect((await screen.findByTestId('calc')).textContent).toBe('823:null');
     expect(bridgeMock.setWindowState).toHaveBeenCalledWith('panel');
+  });
+
+  it('reopening from the bubble leaves the matchup alone: the strip pick is not loaded again', async () => {
+    localStorage.setItem('scan.battleRoster', JSON.stringify([445, 823]));
+    render(<OverlayApp />);
+    fireEvent.click(screen.getByRole('button', { name: /Corviknight/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Minimize' }));
+    expect(screen.getByRole('button', { name: /Corviknight/ }).getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { (globalThis as any).__tap(); });
+    expect(screen.getByTestId('calc').textContent).toBe('no-defender');
+  });
+
+  it('the strip marks the opponent the bubble opens, also one picked in the calculator or Mega Evolved there', async () => {
+    localStorage.setItem('scan.battleRoster', JSON.stringify([445, 823]));
+    render(<OverlayApp />);
+    const marked = () => screen.getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('aria-label'));
+    fireEvent.click(screen.getByRole('button', { name: /Corviknight/ }));
+    for (const id of [445, 10058]) {
+      act(() => { (globalThis as any).__defender(id); });
+      fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
+      expect(marked()).toEqual(['Set Garchomp as defender']);
+      await act(async () => { (globalThis as any).__tap(); });
+    }
   });
 
   it('"Scan new team" from the calc scans the screen behind and opens confirm for the next roster', async () => {
@@ -241,5 +267,38 @@ describe('OverlayApp', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'save-stub' })); });
     expect(await screen.findByText('Team saved')).toBeTruthy();
     errSpy.mockRestore();
+  });
+
+  it('a tap beside the calculator closes it; a tap on it does not', async () => {
+    localStorage.setItem('scan.battleRoster', JSON.stringify([445, 823]));
+    const { container } = render(<OverlayApp />);
+    await act(async () => { (globalThis as any).__tap(); });
+    fireEvent.click(screen.getByText('Damage · floating over battle'));
+    expect(screen.getByTestId('calc')).toBeTruthy();
+    fireEvent.click(container.firstElementChild!);
+    expect(screen.queryByTestId('calc')).toBeNull();
+    expect(bridgeMock.setWindowState).toHaveBeenLastCalledWith('strip');
+  });
+
+  it('a tap beside the my-team scan, or ▾, minimizes it; once the team is saved a tap beside it closes it', async () => {
+    detectPlayerPanelsMock.mockReturnValue({ kind: 'moves', panels: [] });
+    const { container } = render(<OverlayApp />);
+    await act(async () => { (globalThis as any).__tap(); });
+    for (const minimize of [() => container.firstElementChild!, () => screen.getByRole('button', { name: 'Minimize' })]) {
+      bridgeMock.setWindowState.mockClear();
+      fireEvent.click(screen.getByText('Scan my team'));
+      expect(bridgeMock.setWindowState).not.toHaveBeenCalled();
+      fireEvent.click(minimize());
+      expect(bridgeMock.setWindowState).toHaveBeenLastCalledWith('hidden');
+      expect(screen.getByTestId('player-scan')).toBeTruthy();
+    }
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'save-stub' })); });
+    expect(screen.getByText('Scan my team')).toBeTruthy();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Done']); // no Peek or Minimize
+    fireEvent.click(screen.getByText('Team saved'));
+    expect(screen.getByText('Team saved')).toBeTruthy();
+    fireEvent.click(container.firstElementChild!);
+    expect(container.innerHTML).toBe('');
   });
 });

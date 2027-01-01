@@ -1,5 +1,8 @@
 import React from 'react';
 import Typography from '@/components/atoms/Typography';
+import type { CalcState, CalcAction, SideState } from '@/features/damage-calculator/hooks/useCalculatorState';
+import { sideEffectsOn } from '@/features/damage-calculator/components/mobile/ArenaAdvancedSheet';
+import { fieldEffectsOn } from '@/features/damage-calculator/components/mobile/ArenaFieldConditions';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import TypeBadge from '@/components/molecules/TypeBadge';
 
@@ -13,32 +16,22 @@ export interface DamageResult {
   moveType: number;
   originalType: number;
   isStab: boolean;
-  effectiveness: number;
   triggeredAbilities?: string[];
   koChanceText?: string;
 }
 
 interface MoveColProps {
   label: string;
+  side: SideState;
   moveResults: (DamageResult | null)[];
-  moveActiveIndex: number;
   onSelectActive: (index: number) => void;
-  
   impactResult: DamageResult | null;
-  currentHpPercent: number;
-  sideMaxHp: number;
-  
   themeColor: string;
-  className?: string;
 }
 
-const MoveResultColumn: React.FC<MoveColProps> = ({ 
-  label, moveResults, moveActiveIndex, onSelectActive, 
-  impactResult, currentHpPercent, sideMaxHp,
-  themeColor, className = '' 
-}) => {
-  const currentHpValue = Math.floor(sideMaxHp * (currentHpPercent / 100));
-  
+const MoveResultColumn: React.FC<MoveColProps> = ({ label, side, moveResults, onSelectActive, impactResult, themeColor }) => {
+  const currentHpPercent = side.hpPercent;
+
   // KO Logic: Use native koChanceText from Smogon
   const getKoStatus = (koText?: string) => {
     if (!koText || koText === '--') return { text: 'Survival', colorClass: 'bg-safe-soft border-safe-line text-safe' };
@@ -56,14 +49,12 @@ const MoveResultColumn: React.FC<MoveColProps> = ({
   const impactKoStatus = getKoStatus(impactResult?.koChanceText);
 
   const safeCurrentHpPercent = isNaN(currentHpPercent) ? 100 : currentHpPercent;
-  const safeMaxPercent = (impactResult && !isNaN(impactResult.maxPercent)) ? impactResult.maxPercent : 0;
-
-  const hpRemainingPercent = Math.max(0, safeCurrentHpPercent - safeMaxPercent);
+  const hpRemainingPercent = Math.max(0, safeCurrentHpPercent - (impactResult?.maxPercent ?? 0));
 
   const barColor = hpRemainingPercent > 50 ? 'bg-safe' : hpRemainingPercent > 20 ? 'bg-field' : 'bg-danger';
 
   return (
-    <div className={`flex flex-col space-y-2 ${className}`}>
+    <div className="flex flex-col space-y-2">
       <div className="flex items-center gap-2 px-1 text-ink-1">
         <div className={`w-1 h-4 ${themeColor} rounded-full`} />
         <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[10px] font-black">{label}</Typography>
@@ -94,7 +85,7 @@ const MoveResultColumn: React.FC<MoveColProps> = ({
           <div className="flex justify-between items-center bg-page/50 p-2 rounded-2xl border border-line">
             <div className="flex flex-col">
                <span className="text-xl font-display font-black text-ink-1 leading-none tracking-tighter">
-                  {impactResult ? `${isNaN(impactResult.minPercent) ? '0.0' : impactResult.minPercent}% - ${isNaN(impactResult.maxPercent) ? '0.0' : impactResult.maxPercent}%` : '--'}
+                  {impactResult ? `${impactResult.minPercent}% - ${impactResult.maxPercent}%` : '--'}
                </span>
                <span className="text-[10px] font-bold text-ink-3 mt-1 uppercase tracking-widest">
                   Incoming Impact Range
@@ -111,7 +102,7 @@ const MoveResultColumn: React.FC<MoveColProps> = ({
         <div className="flex flex-col gap-2 pt-2">
           <div className="text-[10px] font-black text-ink-4 uppercase tracking-widest px-1 mb-1">Move Damage Assessment</div>
           {moveResults.map((result, idx) => {
-            const isActive = moveActiveIndex === idx;
+            const isActive = side.activeMoveIndex === idx;
             if (!result) {
               return (
                 <div
@@ -159,7 +150,7 @@ const MoveResultColumn: React.FC<MoveColProps> = ({
                   </div>
                   <div className="text-right flex flex-col items-end justify-center">
                     <span className="text-lg font-display font-black text-ink-1 whitespace-nowrap leading-none tracking-tighter">
-                      {isNaN(result.minPercent) ? '0.0' : result.minPercent}% - {isNaN(result.maxPercent) ? '0.0' : result.maxPercent}%
+                      {result.minPercent}% - {result.maxPercent}%
                     </span>
                   </div>
                 </div>
@@ -173,27 +164,17 @@ const MoveResultColumn: React.FC<MoveColProps> = ({
 };
 
 interface ResultsPanelProps {
+  state: CalcState;
+  dispatch: React.Dispatch<CalcAction>;
   p1Results: (DamageResult | null)[];
-  p1ActiveIndex: number;
-  onSelectP1Active: (index: number) => void;
-  p2MaxHp: number;
-  
   p2Results: (DamageResult | null)[];
-  p2ActiveIndex: number;
-  onSelectP2Active: (index: number) => void;
-  p1MaxHp: number;
-
-  p1HpPercent: number;
-  p2HpPercent: number;
 }
 
-const ResultsPanel: React.FC<ResultsPanelProps> = ({
-  p1Results, p1ActiveIndex, onSelectP1Active, p2MaxHp,
-  p2Results, p2ActiveIndex, onSelectP2Active, p1MaxHp,
-  p1HpPercent, p2HpPercent
-}) => {
-  const p1Impact = p2Results[p2ActiveIndex];
-  const p2Impact = p1Results[p1ActiveIndex];
+const ResultsPanel: React.FC<ResultsPanelProps> = ({ state, dispatch, p1Results, p2Results }) => {
+  const columns = [
+    { side: 'p1', title: 'Pokémon 1 Status', results: p1Results, impact: p2Results[state.p2.activeMoveIndex], themeColor: 'bg-accent' },
+    { side: 'p2', title: 'Pokémon 2 Status', results: p2Results, impact: p1Results[state.p1.activeMoveIndex], themeColor: 'bg-danger' },
+  ] as const;
 
   return (
     <div className="bg-card p-4 rounded-xl text-ink-1 space-y-4 border border-line h-full">
@@ -211,27 +192,18 @@ const ResultsPanel: React.FC<ResultsPanelProps> = ({
            </div>
         </div>
 
-        <MoveResultColumn
-          label="Pokémon 1 Status"
-          moveResults={p1Results}
-          moveActiveIndex={p1ActiveIndex}
-          onSelectActive={onSelectP1Active}
-          impactResult={p1Impact}
-          currentHpPercent={p1HpPercent}
-          sideMaxHp={p1MaxHp}
-          themeColor="bg-accent"
-        />
-
-        <MoveResultColumn
-          label="Pokémon 2 Status"
-          moveResults={p2Results}
-          moveActiveIndex={p2ActiveIndex}
-          onSelectActive={onSelectP2Active}
-          impactResult={p2Impact}
-          currentHpPercent={p2HpPercent}
-          sideMaxHp={p2MaxHp}
-          themeColor="bg-danger"
-        />
+        {columns.map(({ side, title, results, impact, themeColor }) => (
+          <MoveResultColumn
+            key={side}
+            // What is set on the side goes beside its title: the controls are far below.
+            label={[title, ...sideEffectsOn(state[side], true), ...fieldEffectsOn(state)].join(' · ')}
+            side={state[side]}
+            moveResults={results}
+            onSelectActive={(index) => dispatch({ type: 'SET_ACTIVE_MOVE_SLOT', payload: { side, index } })}
+            impactResult={impact}
+            themeColor={themeColor}
+          />
+        ))}
       </div>
     </div>
   );

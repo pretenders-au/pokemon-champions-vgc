@@ -8,9 +8,10 @@ import { championsHP, championsStat } from '@/features/pokemon/utils/champions-s
  * Pokémon Champions Stat and Damage Formulas (Level 50 VGC)
  */
 
-export const calculateHP = (base: number, sp: number): number => {
-  return championsHP(base, sp);
-};
+export const calculateHP = championsHP;
+
+/** HP left, from the percentage it is kept as: 9 of 175 comes back as 8.999…, which is not 8. */
+export const remainingHP = (maxHp: number, percent: number): number => Math.floor(maxHp * (percent / 100) + 1e-9);
 
 export const calculateStat = (
   base: number, 
@@ -24,52 +25,18 @@ export const calculateStat = (
   return Math.floor(withStage * abilityMultiplier);
 };
 
-export const getStatModifier = (
-  ability: string | null,
-  statKey: 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe',
-  role: 'attacker' | 'defender',
-  pokemonTypes: string[] = [],
-  weather: string = 'None',
-  hpPercent: number = 100
-): { modifier: number; triggered: boolean } => {
-  let modifier = 1.0;
-  let triggered = false;
-
-  // Gen 9 Weather Stat Buffs
-  if (role === 'defender') {
-    if (weather === 'Sandstorm' && pokemonTypes.includes('rock') && statKey === 'spd') {
-      modifier *= 1.5;
-    }
-    if (weather === 'Snow' && pokemonTypes.includes('ice') && statKey === 'def') {
-      modifier *= 1.5;
-    }
-  }
-
-  if (!ability) return { modifier, triggered };
-  const name = ability.toLowerCase();
-
-  // HP-based Stat Penalties
-  if (role === 'attacker' && name === 'defeatist' && hpPercent <= 50) {
-    if (statKey === 'atk' || statKey === 'spa') {
-      modifier *= 0.5;
-      triggered = true;
-    }
-  }
-
-  switch (name) {
+/** How much an ability raises a stat before any battle condition does: the stat grid shows it. */
+export const attackingAbilityMultiplier = (ability: string | null, statKey: string): number => {
+  if (statKey !== 'atk') return 1;
+  switch (ability?.toLowerCase()) {
     case 'huge power':
     case 'pure power':
-      if (role === 'attacker' && statKey === 'atk') modifier *= 2.0;
-      break;
-    case 'fur coat':
-      if (role === 'defender' && statKey === 'def') modifier *= 2.0;
-      break;
+      return 2;
     case 'guts':
-      if (role === 'attacker' && statKey === 'atk') modifier *= 1.5;
-      break;
+      return 1.5;
+    default:
+      return 1;
   }
-
-  return { modifier, triggered };
 };
 
 export const normalizeSmogonName = (name: string): string => {
@@ -153,23 +120,7 @@ export const mapToSmogonPokemon = (
 ): Pokemon => {
   const gen = Generations.get(9);
   
-  // Champions correctness: SP is encoded into the base stat below (base + SP),
-  // so EVs are zeroed. @smogon/calc then computes (base + SP + 20) * nature at
-  // Lv50/IV31 — the exact Champions stat — and this survives the clone() inside
-  // calculate(), which rebuilds stats from evs + species.baseStats (not rawStats).
-  const evs = {
-    hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0,
-  };
-
-  const currentHp = Math.floor(calculateHP(stateSide.baseHp, stateSide.spHp) * (stateSide.hpPercent / 100));
-
-  const boosts = {
-    atk: stateSide.stages.atk || 0,
-    def: stateSide.stages.def || 0,
-    spa: stateSide.stages.spa || 0,
-    spd: stateSide.stages.spd || 0,
-    spe: stateSide.stages.spe || 0,
-  };
+  const currentHp = remainingHP(calculateHP(stateSide.baseHp, stateSide.spHp), stateSide.hpPercent);
 
   const t1 = stateSide.isTypeOverridden ? stateSide.type1 : baseType1;
   const t2 = stateSide.isTypeOverridden ? stateSide.type2 : baseType2;
@@ -183,15 +134,18 @@ export const mapToSmogonPokemon = (
   // from interfering with our manual type selection.
   const effectiveName = stateSide.isTypeOverridden ? 'None' : normalizeSmogonName(pokemonName);
 
+  // Champions correctness: SP is encoded into the base stat below (base + SP),
+  // so EVs stay at their default of 0. @smogon/calc then computes (base + SP + 20) * nature
+  // at Lv50 with its default IVs of 31 — the exact Champions stat — and this survives the clone()
+  // inside calculate(), which rebuilds stats from evs + species.baseStats (not rawStats).
   const p = new Pokemon(gen, effectiveName, {
     level: 50,
     ability: stateSide.activeAbility || undefined,
     item: stateSide.item || undefined,
     nature: bareNature(stateSide.nature) as any,
-    evs,
-    ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
-    boosts,
+    boosts: stateSide.stages,
     curHP: currentHp,
+    alliesFainted: stateSide.faintedCount,
     overrides: {
       types: types as any,
       weightkg: 100,
@@ -234,38 +188,21 @@ export const mapToSmogonField = (
   attackerSide: any = {},
   defenderSide: any = {}
 ): Field => {
-  const weatherMap: Record<string, string> = {
-    'Sun': 'Sun',
-    'Rain': 'Rain',
-    'Sandstorm': 'Sand',
-    'Snow': 'Snow',
-    'None': ''
-  };
+  // Battles are always doubles, so a screen takes off a third, not half. 'Singles' is passed only to
+  // stop the engine making Expanding Force a spread move in Psychic Terrain when one target is left,
+  // which mapToSmogonMove cannot do. Behind a screen that one move therefore still reads 25% low.
+  const hasScreen = defenderSide.isReflect || defenderSide.isLightScreen || defenderSide.isAuroraVeil;
 
   return new Field({
-    weather: weatherMap[weather] as any,
-    gameType: isSpreadTarget ? 'Doubles' : 'Singles',
+    weather: weather === 'None' ? undefined : (weather === 'Sandstorm' ? 'Sand' : weather) as any,
+    gameType: isSpreadTarget || hasScreen ? 'Doubles' : 'Singles',
     isFairyAura,
     isDarkAura,
     isAuraBreak,
     terrain: terrain === 'None' ? undefined : terrain as any,
     isGravity,
-    attackerSide: {
-      isReflect: attackerSide.isReflect,
-      isLightScreen: attackerSide.isLightScreen,
-      isAuroraVeil: attackerSide.isAuroraVeil,
-      isHelpingHand: attackerSide.isHelpingHand,
-      isFriendGuard: attackerSide.isFriendGuard,
-      isTailwind: attackerSide.isTailwind,
-    },
-    defenderSide: {
-      isReflect: defenderSide.isReflect,
-      isLightScreen: defenderSide.isLightScreen,
-      isAuroraVeil: defenderSide.isAuroraVeil,
-      isHelpingHand: defenderSide.isHelpingHand,
-      isFriendGuard: defenderSide.isFriendGuard,
-      isTailwind: defenderSide.isTailwind,
-    }
+    attackerSide,
+    defenderSide,
   });
 };
 
@@ -284,92 +221,44 @@ export const championsMoveOverrides = (moveName: string): { basePower?: number; 
   return out;
 };
 
+/** Whether the move hits both opponents, so that each takes less damage while two are left. */
+export const isSpreadMove = (moveName: string, terrain: string): boolean => {
+  if (moveName === 'Expanding Force') return terrain === 'Psychic';
+  if (moveName === 'Dragon Darts') return true; // one dart each
+  const target = Generations.get(9).moves.get(toID(moveName))?.target;
+  return target === 'allAdjacent' || target === 'allAdjacentFoes';
+};
+
 export const mapToSmogonMove = (
   moveName: string,
   isCrit: boolean = false,
   hits?: number,
-  customBp?: number
+  customBp?: number,
+  isSpreadTarget: boolean = true
 ): Move => {
   const gen = Generations.get(9);
-  const overrides: { basePower?: number; type?: string } = championsMoveOverrides(moveName);
+  const overrides: { basePower?: number; type?: string; target?: string; multihit?: number } = championsMoveOverrides(moveName);
   if (customBp !== undefined) overrides.basePower = customBp; // an explicit BP (Last Respects, …) wins
+  if (!isSpreadTarget) overrides.target = 'normal'; // one target left: full power
+  else if (moveName === 'Dragon Darts') overrides.multihit = 1; // the other dart hits the other opponent
   const options: any = { isCrit, hits };
   if (Object.keys(overrides).length > 0) options.overrides = overrides;
   return new Move(gen, moveName, options);
 };
 
-export const getMovePowerModifier = (moveName: string, battleState: any): number | undefined => {
+export const getMovePowerModifier = (moveName: string, battleState: { faintedCount: number }): number | undefined => {
   if (moveName === 'Last Respects') {
-    const faintedCount = battleState.faintedCount || 0;
-    return 50 + (faintedCount * 50);
+    return 50 + battleState.faintedCount * 50;
   }
   return undefined;
 };
 
-export const MULTIHIT_MOVES_DATA: Record<string, { min: number; max: number }> = {
-  'Double Kick': { min: 2, max: 2 },
-  'Twineedle': { min: 2, max: 2 },
-  'Bonemerang': { min: 2, max: 2 },
-  'Double Hit': { min: 2, max: 2 },
-  'Dual Chop': { min: 2, max: 2 },
-  'Gear Grind': { min: 2, max: 2 },
-  'Double Iron Bash': { min: 2, max: 2 },
-  'Dragon Darts': { min: 2, max: 2 },
-  'Dual Wingbeat': { min: 2, max: 2 },
-  'Twin Beam': { min: 2, max: 2 },
-  'Tachyon Cutter': { min: 2, max: 2 },
-  'Surging Strikes': { min: 3, max: 3 },
-  'Triple Dive': { min: 3, max: 3 },
-  'Triple Kick': { min: 1, max: 3 },
-  'Triple Axel': { min: 1, max: 3 },
-  'Double Slap': { min: 2, max: 5 },
-  'Comet Punch': { min: 2, max: 5 },
-  'Fury Attack': { min: 2, max: 5 },
-  'Pin Missile': { min: 2, max: 5 },
-  'Spike Cannon': { min: 2, max: 5 },
-  'Barrage': { min: 2, max: 5 },
-  'Fury Swipes': { min: 2, max: 5 },
-  'Bone Rush': { min: 2, max: 5 },
-  'Arm Thrust': { min: 2, max: 5 },
-  'Bullet Seed': { min: 2, max: 5 },
-  'Icicle Spear': { min: 2, max: 5 },
-  'Rock Blast': { min: 2, max: 5 },
-  'Tail Slap': { min: 2, max: 5 },
-  'Water Shuriken': { min: 2, max: 5 },
-  'Scale Shot': { min: 2, max: 5 },
-  'Population Bomb': { min: 1, max: 10 },
-};
-
-export const isMultiHitMove = (moveName: string): boolean => {
-  if (!moveName) return false;
-  if (MULTIHIT_MOVES_DATA[moveName]) return true;
-
-  try {
-    const gen = Generations.get(9);
-    const move = new Move(gen, moveName);
-    return !!(move as any).multihit;
-  } catch (e) {
-    return false;
-  }
-};
-
-export const getMultiHitLimits = (moveName: string): { min: number; max: number } => {
-  if (MULTIHIT_MOVES_DATA[moveName]) {
-    return MULTIHIT_MOVES_DATA[moveName];
-  }
-
-  try {
-    const gen = Generations.get(9);
-    const move = new Move(gen, moveName);
-    const multihit = (move as any).multihit;
-    if (Array.isArray(multihit)) {
-      return { min: multihit[0], max: multihit[1] };
-    } else if (typeof multihit === 'number') {
-      return { min: multihit, max: multihit };
-    }
-  } catch (e) {}
-
-  return { min: 2, max: 5 }; // Default fallback
+/** How many times a move can hit, or null for the ones that hit once. */
+export const getMultiHitLimits = (moveName: string): { min: number; max: number } | null => {
+  const move = Generations.get(9).moves.get(toID(moveName));
+  if (!move?.multihit) return null;
+  const [min, max] = Array.isArray(move.multihit) ? move.multihit : [move.multihit, move.multihit];
+  return { min: move.multiaccuracy ? 1 : min, max }; // with a check before each hit it may stop after one
 };
 
 export const getStageMultiplier = (stage: number): number => {
@@ -378,28 +267,13 @@ export const getStageMultiplier = (stage: number): number => {
   return 1;
 };
 
-export interface DamageResult {
-  minDamage: number;
-  maxDamage: number;
-  minPercent: number;
-  maxPercent: number;
-  moveName: string;
-  moveNameZh: string | null;
-  moveType: number;
-  originalType: number;
-  isStab: boolean;
-  effectiveness: number;
-  triggeredAbilities?: string[];
-}
-
 export const calculateSmogonDamage = (
   attacker: Pokemon,
   defender: Pokemon,
   move: Move,
   field: Field
 ): Result => {
-  const gen = Generations.get(9);
-  return calculate(gen, attacker, defender, move, field);
+  return calculate(Generations.get(9), attacker, defender, move, field);
 };
 
 /** Flatten @smogon/calc damage output (multi-hit = array of arrays summed) to [min..max]. */

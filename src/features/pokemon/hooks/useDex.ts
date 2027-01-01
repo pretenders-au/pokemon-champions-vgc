@@ -6,41 +6,25 @@ import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelec
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 
 /**
- * The Pokémon legal in `format`. `[]` until the first load lands, and a fetch that
- * resolves after the format changed is dropped. Failures log and keep the last list —
- * no caller renders a loading or error state for the dex.
+ * What `load` gives for `format`, loaded again when that changes. `[]` until the first load lands,
+ * and a fetch that resolves after the format changed is dropped. Failures log and keep the last
+ * list — no caller renders a loading or error state for the dex.
  */
-export function usePokemonList(format: string): PokemonBaseStats[] {
-  const [list, setList] = useState<PokemonBaseStats[]>([]);
+function useDexList<T>(what: string, load: (format: string) => Promise<T[]>, format: string): T[] {
+  const [list, setList] = useState<T[]>([]);
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const rows = await pokemonRepository.getPokemonListByFormat(format);
-        if (!cancelled) setList(rows);
-      } catch (e) {
-        console.error('[dex] pokemon list load failed', e);
-      }
-    })();
+    load(format)
+      .then((rows) => { if (!cancelled) setList(rows); })
+      .catch((e) => console.error(`[dex] ${what} list load failed`, e));
     return () => { cancelled = true; };
   }, [format]);
   return list;
 }
 
+/** The Pokémon legal in `format`. */
+export const usePokemonList = (format: string): PokemonBaseStats[] =>
+  useDexList('pokemon', pokemonRepository.getPokemonListByFormat, format);
+
 /** Every move. Not format-scoped — a move row is the same in any format. */
-export function useMoveList(): MoveData[] {
-  const [list, setList] = useState<MoveData[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await pokemonRepository.getAllMoves();
-        if (!cancelled) setList(rows);
-      } catch (e) {
-        console.error('[dex] move list load failed', e);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-  return list;
-}
+export const useMoveList = (): MoveData[] => useDexList('move', pokemonRepository.getAllMoves, '');

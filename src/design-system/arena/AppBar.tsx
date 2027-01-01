@@ -1,16 +1,13 @@
 import React from 'react';
-import { RegPill } from './RegPill';
 
-/**
- * AppBar — compact sticky top bar: screen title left, RegPill (or `right`) on the right.
- */
-export function AppBar({ title, reg = 'Reg H', onReg, right, sticky = true, style = {} }: {
-  title: React.ReactNode; reg?: string; onReg?: () => void; right?: React.ReactNode; sticky?: boolean; style?: React.CSSProperties;
+/** AppBar — compact sticky top bar: screen title left, optional controls on the right. */
+export function AppBar({ title, right, style = {} }: {
+  title: React.ReactNode; right?: React.ReactNode; style?: React.CSSProperties;
 }) {
   return (
     <header
       style={{
-        position: sticky ? 'sticky' : 'static',
+        position: 'sticky',
         top: 0,
         zIndex: 30,
         height: 'calc(var(--appbar-h) + env(safe-area-inset-top, 0px))',
@@ -38,7 +35,7 @@ export function AppBar({ title, reg = 'Reg H', onReg, right, sticky = true, styl
         overflow: 'hidden',
         textOverflow: 'ellipsis',
       }}>{title}</h1>
-      {right !== undefined ? right : <RegPill value={reg} onClick={onReg} />}
+      {right}
     </header>
   );
 }

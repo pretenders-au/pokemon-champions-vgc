@@ -5,20 +5,10 @@ import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 
 // Mock getDb to avoid DB dependency in tests
 vi.mock('@/db', () => ({
-  getDb: vi.fn(() => ({
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        innerJoin: vi.fn(() => ({
-          where: vi.fn(() => ({
-            orderBy: vi.fn(() => Promise.resolve([
-              { nameEn: 'Regenerator', nameZh: '再生力' },
-              { nameEn: 'Chlorophyll', nameZh: '葉綠素' }
-            ]))
-          }))
-        }))
-      }))
-    }))
-  }))
+  getDb: async () => ({
+    abilities: [{ id: 144, nameEn: 'Regenerator', nameZh: '再生力' }, { id: 34, nameEn: 'Chlorophyll', nameZh: '葉綠素' }],
+    pokemonAbilities: [{ pokemonId: 591, abilityId: 144, slot: 1 }, { pokemonId: 591, abilityId: 34, slot: 2 }],
+  }),
 }));
 
 describe('useCalculatorActions - handleImportShowdown with fuzzy matches', () => {
@@ -187,5 +177,39 @@ describe('useCalculatorActions - handleImportShowdown with fuzzy matches', () =>
 
     expect(dispatchEventSpy).toHaveBeenCalledWith(expect.any(CustomEvent));
     dispatchEventSpy.mockRestore();
+  });
+});
+
+describe('calculator species and build loaders', () => {
+  const pokemon = { id: 591, nameEn: 'Amoonguss' };
+  const move = { id: 1, nameEn: 'Spore' };
+  const abilities = ['Regenerator', 'Chlorophyll'];
+
+  it.each([
+    ['handleSelectPokemon', 'SELECT_POKEMON'],
+    ['handleSwapForm', 'SWAP_FORM'],
+  ] as const)('%s dispatches the species before reloading its abilities', async (method, type) => {
+    const dispatch = vi.fn();
+    const actions = useCalculatorActions(dispatch, [pokemon], [move]);
+    const pending = actions[method]('p2', pokemon);
+    expect(dispatch.mock.calls).toEqual([[{ type, payload: { side: 'p2', pokemon } }]]);
+    await pending;
+    expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'SET_ABILITIES', payload: { side: 'p2', abilities } });
+  });
+
+  it('resolves preset and team moves in slot order, pads to four, and ignores missing species', async () => {
+    const dispatch = vi.fn();
+    const actions = useCalculatorActions(dispatch, [pokemon], [move]);
+    const preset = { pokemonName: 'Amoonguss', moves: ['Missing', 'Spore'] };
+    const config = { selectedId: 591, moves: [null, { nameEn: 'Spore' }, { nameEn: 'Missing' }, null, move] };
+    await actions.handleSelectPreset('p1', preset);
+    await actions.handleLoadConfig('p2', config);
+    await actions.handleSelectPreset('p1', { ...preset, pokemonName: 'Missing' });
+    await actions.handleLoadConfig('p2', { ...config, selectedId: 0 });
+    const loaded = { pokemon, abilities, movesData: [null, move, null, null] };
+    expect(dispatch.mock.calls).toEqual([
+      [{ type: 'APPLY_PRESET', payload: { ...loaded, side: 'p1', preset } }],
+      [{ type: 'LOAD_CONFIG', payload: { ...loaded, side: 'p2', config } }],
+    ]);
   });
 });

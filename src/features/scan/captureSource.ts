@@ -15,22 +15,14 @@ export interface CaptureSource {
   capture(): Promise<CapturedFrame | null>;
 }
 
-export const filePickerSource: CaptureSource = {
-  kind: 'file',
+const makeSource = (kind: CaptureSourceKind, pick: () => Promise<Blob | null>): CaptureSource => ({
+  kind,
   isAvailable: async () => true,
   async capture() {
-    const blob = await pickImage();
-    if (!blob) return null;
-    return { blob, sourceKind: 'file', capturedAt: Date.now() };
+    const blob = await pick();
+    return blob ? { blob, sourceKind: kind, capturedAt: Date.now() } : null;
   },
-};
+});
 
-export const cameraSource: CaptureSource = {
-  kind: 'camera',
-  isAvailable: async () => true,
-  async capture() {
-    const blob = await takePhoto();
-    if (!blob) return null;
-    return { blob, sourceKind: 'camera', capturedAt: Date.now() };
-  },
-};
+export const filePickerSource = makeSource('file', pickImage);
+export const cameraSource = makeSource('camera', takePhoto);

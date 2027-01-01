@@ -1,6 +1,6 @@
-import { db } from '../src/db/node';
-import { pokemon, formatPokemon, calculatedSpeeds } from '../src/db/schema';
-import { eq } from 'drizzle-orm';
+import Database from 'better-sqlite3';
+
+const db = new Database('vgc_pokemon.db');
 
 const calculateBenchmarks = (baseSpeed: number) => {
   return {
@@ -16,14 +16,10 @@ async function seedCalculatedSpeeds() {
 
   try {
     // 1. Fetch every Pokemon legal in at least one format (distinct across formats)
-    const result = await db
-      .selectDistinct({
-        id: pokemon.id,
-        identifier: pokemon.identifier,
-        baseSpeed: pokemon.baseSpeed,
-      })
-      .from(pokemon)
-      .innerJoin(formatPokemon, eq(pokemon.id, formatPokemon.pokemonId));
+    const result = db.prepare(`
+      SELECT DISTINCT p.id, p.base_speed AS baseSpeed
+      FROM pokemon p JOIN format_pokemon fp ON fp.pokemon_id = p.id
+    `).all() as { id: number; baseSpeed: number }[];
 
     console.log(`Found ${result.length} format-legal Pokemon.`);
 
@@ -36,21 +32,15 @@ async function seedCalculatedSpeeds() {
       };
     });
 
-    // 3. Batch insert using onConflictDoUpdate for idempotency
+    // 3. Batch insert; a Pokemon that already has a row keeps it
     if (insertData.length > 0) {
-      await db
-        .insert(calculatedSpeeds)
-        .values(insertData)
-        .onConflictDoUpdate({
-          target: calculatedSpeeds.pokemonId,
-          set: {
-            maxPlus: (calculatedSpeeds as any).maxPlus,
-            maxNeutral: (calculatedSpeeds as any).maxNeutral,
-            uninvested: (calculatedSpeeds as any).uninvested,
-            minMinus: (calculatedSpeeds as any).minMinus,
-          },
-        });
-      
+      const insert = db.prepare(`
+        INSERT INTO calculated_speeds (pokemon_id, max_plus, max_neutral, uninvested, min_minus)
+        VALUES (@pokemonId, @maxPlus, @maxNeutral, @uninvested, @minMinus)
+        ON CONFLICT (pokemon_id) DO NOTHING
+      `);
+      db.transaction(() => insertData.forEach((row) => insert.run(row)))();
+
       console.log(`✓ Successfully pre-calculated and stored speed benchmarks for ${insertData.length} Pokemon.`);
     } else {
       console.log('No Pokemon found to process.');
