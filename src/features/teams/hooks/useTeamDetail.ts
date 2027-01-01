@@ -1,15 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTeams, TeamWithMembers } from '@/features/teams/hooks/useTeams';
-import { pokemonRepository } from '@/db/repositories/pokemon.repo';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
-import { MoveData } from '@/components/molecules/MoveSearchSelect';
 import { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
+import { usePokemonList, useMoveList } from '@/features/pokemon/hooks/useDex';
 import { useModalRegistry } from '@/hooks/useModalRegistry';
 import { formatShowdownSet } from '@/features/pokemon/utils/showdown-formatter';
 import { useFormat } from '@/features/formats/FormatContext';
 import { resolveSet, resolveSets, toConfig, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
-import { appDex } from '@/features/pokemon/utils/appDex';
+import { addedPokemon, appDex } from '@/features/pokemon/utils/appDex';
 import { useStorageChange } from '@/hooks/useStorageChange';
 import { TEAMS_KEY, type TeamMember } from '@/db/repositories/team.repo';
 
@@ -21,10 +20,9 @@ export function useTeamDetail(id: string | undefined) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
-  const [pokemonList, setPokemonList] = useState<PokemonBaseStats[]>([]);
-  const [moveList, setMoveList] = useState<MoveData[]>([]);
-
-  const dex = () => appDex(pokemonList, moveList);
+  const pokemonList = usePokemonList(format);
+  const moveList = useMoveList();
+  const dex = appDex(pokemonList, moveList);
   
   const modals = useModalRegistry({
     editor: false,
@@ -37,22 +35,6 @@ export function useTeamDetail(id: string | undefined) {
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [currentConfig, setCurrentConfig] = useState<PokemonConfig | null>(null);
   const [exportText, setExportText] = useState('');
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [pokeResult, moveResult] = await Promise.all([
-          pokemonRepository.getPokemonListByFormat(format),
-          pokemonRepository.getAllMoves()
-        ]);
-        setPokemonList(pokeResult);
-        setMoveList(moveResult);
-      } catch (error) {
-        console.error('Failed to fetch initial data:', error);
-      }
-    };
-    fetchData();
-  }, [format]);
 
   useEffect(() => {
     const loadTeam = async () => {
@@ -90,36 +72,9 @@ export function useTeamDetail(id: string | undefined) {
   }, [team, getTeam, updateTeam]);
 
   const handleAddPokemonClick = async (p: PokemonBaseStats) => {
-    let abilityNames: string[] = [];
-    try {
-      abilityNames = await pokemonRepository.getPokemonAbilities(p.id);
-    } catch (e) {
-      console.error('Failed to fetch abilities:', e);
-    }
-
-    const initialConfig: PokemonConfig = {
-      selectedId: p.id,
-      type1: p.type1,
-      type2: p.type2,
-      baseHp: p.baseHp,
-      baseAtk: p.baseAttack,
-      baseDef: p.baseDefense,
-      baseSpa: p.baseSpAtk,
-      baseSpd: p.baseSpDef,
-      baseSpe: p.baseSpeed,
-      spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
-      nature: 'Hardy',
-      moves: [null, null, null, null],
-      activeMoveIndex: 0,
-      abilities: abilityNames,
-      activeAbility: abilityNames[0] || null,
-      item: null,
-      hpPercent: 100,
-      isTypeOverridden: false,
-    };
-    
+    const added = await addedPokemon(p);
     setEditingMember(null);
-    setCurrentConfig(initialConfig);
+    setCurrentConfig(added);
     modals.openModal('editor');
   };
 
@@ -176,7 +131,7 @@ export function useTeamDetail(id: string | undefined) {
   const handleImportTeamShowdown = async (sets: ParsedShowdownSet[]) => {
     if (!team) return;
 
-    const { members: newMembers, corrections, errors } = await resolveSets(sets.slice(0, 6), dex());
+    const { members: newMembers, corrections, errors } = await resolveSets(sets.slice(0, 6), dex);
 
     if (errors.length > 0) {
       alert(`The following terms could not be recognized:\n${errors.map((e) => `${KIND_LABEL[e.kind]}: ${e.value}`).join('\n')}`);
@@ -203,7 +158,7 @@ export function useTeamDetail(id: string | undefined) {
   const handleImportSingleShowdown = async (set: ParsedShowdownSet) => {
     if (!team) return;
 
-    const result = await resolveSet(set, dex());
+    const result = await resolveSet(set, dex);
 
     // Single-set import aborts on the first failure, in the order set resolution
     // reports them: species, ability, item, nature, then moves.

@@ -3,15 +3,12 @@ import React, { useEffect } from 'react';
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
-  title?: string;
+  title: string;
   children: React.ReactNode;
   maxWidth?: string;
-  /** Overrides the default padded, scrolling body wrapper — e.g. a fixed-height,
-   *  edge-to-edge body that hosts a component managing its own scroll. */
-  bodyClassName?: string;
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl', bodyClassName }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }) => {
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -35,20 +32,18 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, maxWidt
         onClick={onClose}
       />
       <div className={`relative bg-card border border-line shadow-[var(--shadow-pop)] rounded-2xl ${maxWidth} w-full max-h-[90vh] overflow-hidden flex flex-col`}>
-        {title && (
-          <div className="px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
-            <h3 className="text-xl font-bold text-ink-1 font-display">{title}</h3>
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-inset rounded-full transition-colors"
-            >
-              <svg className="w-6 h-6 text-ink-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
-        <div className={bodyClassName ?? 'p-6 overflow-y-auto'}>
+        <div className="px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
+          <h3 className="text-xl font-bold text-ink-1 font-display">{title}</h3>
+          <button
+            onClick={onClose}
+            className="p-2 hover:bg-inset rounded-full transition-colors"
+          >
+            <svg className="w-6 h-6 text-ink-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div className="p-6 overflow-y-auto">
           {children}
         </div>
       </div>

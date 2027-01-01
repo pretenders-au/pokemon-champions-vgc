@@ -6,15 +6,14 @@ import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import type { TeamWithMembers } from '@/db/repositories/team.repo';
 import { parseShowdownTeam } from '@/features/pokemon/utils/showdown-parser';
 import { resolveSet, resolveSetWith, toConfig, KIND_LABEL, type Resolution } from '@/features/pokemon/utils/showdown-import';
-import { appDex } from '@/features/pokemon/utils/appDex';
+import { addedPokemon, appDex } from '@/features/pokemon/utils/appDex';
 import { fetchTeamFromUrl } from '@/services/paste-fetcher';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { ArenaPlayerScanReview, LazyView } from '@/components/templates/LazyView';
 import { ArenaReviewMon } from './ArenaReviewMon';
 import { typeChip } from './cardParts';
 import PokemonSearchSelect from '@/components/molecules/PokemonSearchSelect';
-import { pokemonRepository } from '@/db/repositories/pokemon.repo';
-import { natureArrows, NEUTRAL_NATURE } from '@/features/pokemon/utils/pokemon-natures';
+import { natureArrows } from '@/features/pokemon/utils/pokemon-natures';
 import { spSpread } from '@/features/pokemon/utils/stats';
 
 export interface ArenaAddTeamProps {
@@ -114,18 +113,8 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
   // Build tab: append a picked species as a default config (0 SP, Hardy, first ability).
   const addPokemon = async (p: PokemonBaseStats) => {
     if (builtConfigs.length >= 6) return;
-    let abilities: string[] = [];
-    try { abilities = await pokemonRepository.getPokemonAbilities(p.id); } catch (e) { console.error('[add-team] abilities', e); }
-    setBuiltConfigs((prev) => prev.length >= 6 ? prev : [...prev, {
-      selectedId: p.id, type1: p.type1, type2: p.type2,
-      baseHp: p.baseHp, baseAtk: p.baseAttack, baseDef: p.baseDefense,
-      baseSpa: p.baseSpAtk, baseSpd: p.baseSpDef, baseSpe: p.baseSpeed,
-      spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
-      nature: NEUTRAL_NATURE,
-      moves: [null, null, null, null], activeMoveIndex: 0,
-      abilities, activeAbility: abilities[0] ?? null,
-      item: null, hpPercent: 100, isTypeOverridden: false,
-    }]);
+    const added = await addedPokemon(p);
+    setBuiltConfigs((prev) => (prev.length >= 6 ? prev : [...prev, added]));
     setAdderKey((k) => k + 1);
   };
   const removeBuilt = (i: number) => setBuiltConfigs((prev) => prev.filter((_, j) => j !== i));
