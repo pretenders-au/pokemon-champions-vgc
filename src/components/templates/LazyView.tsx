@@ -1,11 +1,24 @@
-import React, { Suspense, lazy } from 'react';
+import React, { useEffect, useState } from 'react';
 
-const loaders: (() => Promise<unknown>)[] = [];
+const loaders: (() => Promise<void>)[] = [];
+
+// Not React.lazy: that holds a view back for up to 300 ms after its file has arrived. Here it shows at
+// once, and a view that is already there renders as if it had been part of the app from the start.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const view = <T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>) => {
-  loaders.push(load);
-  return lazy(load);
-};
+function view<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>): React.FC<React.ComponentProps<C>> {
+  let View: C | undefined;
+  const fetchView = () => load().then((m) => { View = m.default; });
+  loaders.push(fetchView);
+  return (props) => {
+    const [, update] = useState(false);
+    const Loaded = View;
+    useEffect(() => {
+      if (!Loaded) fetchView().then(() => update(true), (error) => update(() => { throw error; }));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return Loaded ? <Loaded {...props} /> : null;
+  };
+}
 
 // Each of these is a file of its own, fetched when it is first shown or by prefetchViews.
 export const DamageCalculator = view(() => import('@/pages/DamageCalculator'));
@@ -38,7 +51,7 @@ export class LazyView extends React.Component<{ children: React.ReactNode; reset
   }
 
   render() {
-    if (!this.state.failed) return <Suspense fallback={null}>{this.props.children}</Suspense>;
+    if (!this.state.failed) return this.props.children;
     return (
       <p role="alert" className="p-6 text-center text-sm text-ink-2">
         Couldn't load this view.{' '}

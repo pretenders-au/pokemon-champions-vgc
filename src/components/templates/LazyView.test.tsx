@@ -2,16 +2,16 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { LazyView } from './LazyView';
+import { LazyView, NotFound } from './LazyView';
 
-const Missing = React.lazy(() => Promise.reject(new Error('404')));
+vi.mock('@/pages/NotFound', () => { throw new Error('404'); });
 
 describe('LazyView', () => {
   beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('says so when a view cannot be fetched, and shows the next view the user goes to', async () => {
-    const { rerender } = render(<LazyView resetKey="/teams"><Missing /></LazyView>);
+    const { rerender } = render(<LazyView resetKey="/teams"><NotFound /></LazyView>);
     expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load this view.");
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
 
