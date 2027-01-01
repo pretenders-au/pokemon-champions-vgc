@@ -276,6 +276,42 @@ describe('ArenaCalculatorLandscape', () => {
     expect(screen.getAllByText('H').length).toBe(1); // nothing picked: no stats
   });
 
+  it.each([
+    { damageClassId: 2, off: 'atk', offSp: 'spAtk', def: 'def', defSp: 'spDef' },
+    { damageClassId: 3, off: 'spa', offSp: 'spSpa', def: 'spd', defSp: 'spSpd' },
+  ])('the wheels turn the stats the move of Pokémon 1 uses ($off against $def)', ({ damageClassId, off, offSp, def, defSp }) => {
+    const ranks = { atk: 1, def: 2, spa: 3, spd: 4, spe: 5 };
+    const dispatch = setup({
+      p1: side({ moves: [{ ...mv('Moonblast'), damageClassId }, null, null, null], spAtk: 11, spSpa: 12, stages: ranks, nature: 'Lonely (+ATK, -DEF)' }),
+      p2: side({ spHp: 13, spDef: 14, spSpd: 15, stages: ranks, nature: 'Calm (+SPD, -ATK)' }),
+    });
+    const wheels = screen.getAllByRole('slider').filter((w) => w.className === 'arena-wheel-scroll');
+    const physical = off === 'atk';
+    expect(wheels.map((w) => `${w.getAttribute('aria-label')} ${w.getAttribute('aria-valuetext')}`)).toEqual([
+      physical ? 'Nature 1.1×' : 'Nature 1.0×', physical ? 'Atk SP 11' : 'SpA SP 12', physical ? 'Rank +1' : 'Rank +3',
+      physical ? 'Nature 1.0×' : 'Nature 1.1×', 'HP SP 13', physical ? 'Def SP 14' : 'SpD SP 15', physical ? 'Rank +2' : 'Rank +4',
+    ]);
+
+    vi.useFakeTimers();
+    const turned = wheels.map((wheel) => {
+      dispatch.mockClear();
+      wheel.scrollTop = 0;
+      fireEvent.scroll(wheel);
+      act(() => { vi.advanceTimersByTime(150); });
+      return dispatch.mock.calls;
+    });
+    vi.useRealTimers();
+    expect(turned).toEqual([
+      [[{ type: 'SET_NATURE', payload: { side: 'p1', nature: physical ? 'Modest (+SPA, -ATK)' : 'Adamant (+ATK, -SPA)' } }]],
+      [[{ type: 'SET_SP', payload: { side: 'p1', key: offSp, val: 0 } }]],
+      [[{ type: 'SET_STAT_STAGE', payload: { side: 'p1', stat: off, val: -6 } }]],
+      [[{ type: 'SET_NATURE', payload: { side: 'p2', nature: physical ? 'Gentle (+SPD, -DEF)' : 'Naughty (+ATK, -SPD)' } }]],
+      [[{ type: 'SET_SP', payload: { side: 'p2', key: 'spHp', val: 0 } }]],
+      [[{ type: 'SET_SP', payload: { side: 'p2', key: defSp, val: 0 } }]],
+      [[{ type: 'SET_STAT_STAGE', payload: { side: 'p2', stat: def, val: -6 } }]],
+    ]);
+  });
+
   it('typing a defender HP percent dispatches SET_HP_PERCENT', () => {
     const dispatch = setup();
     fireEvent.change(screen.getByLabelText('Defender HP percent'), { target: { value: '40' } });
