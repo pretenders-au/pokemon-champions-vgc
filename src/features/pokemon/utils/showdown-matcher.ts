@@ -95,6 +95,23 @@ function normalizeZh(str: string | undefined | null): string {
   return convertSCtoTC(str).toLowerCase().replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
 }
 
+/** `Palafin` for the dex's `Palafin (Zero)`. */
+const withoutForm = (name: string | null | undefined) => (name ?? '').replace(/ \(.*\)$/, '');
+
+const engineSpecies = Array.from(Generations.get(9).species);
+const battleData = (s: (typeof engineSpecies)[number]) => JSON.stringify([s.types, s.baseStats]);
+
+/**
+ * `Vivillon` for `Vivillon-Ocean`, a form that only looks different. The damage engine has every form with
+ * stats or types of its own, so this is null for a species that has one, like Gourgeist.
+ */
+function speciesOfLook(query: string): string | null {
+  if (/-(f|m|mega.*)$/i.test(query)) return null;
+  const species = engineSpecies.find(s => !s.baseSpecies && query.toLowerCase().startsWith(`${s.name.toLowerCase()}-`));
+  const plain = species && engineSpecies.every(s => s.baseSpecies !== species.name || battleData(s) === battleData(species));
+  return plain ? species.name : null;
+}
+
 export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any> | null {
   if (!query) return null;
   const isChinese = /[\u4e00-\u9fa5]/.test(query);
@@ -105,6 +122,10 @@ export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any
     // 1. Exact match first
     const exact = pokemonList.find(p => p.nameZh && normalizeZh(p.nameZh) === tcQuery);
     if (exact) return { match: exact, originalQuery: query, resolvedName: exact.nameZh || exact.nameEn, isFuzzy: false };
+
+    // The default form, without its form (see the English branch)
+    const defaultForm = pokemonList.find(p => p.id < 10000 && normalizeZh(withoutForm(p.nameZh)) === tcQuery);
+    if (defaultForm) return { match: defaultForm, originalQuery: query, resolvedName: defaultForm.nameZh, isFuzzy: true };
 
     // 2. Chinese Mega regex translation match
     const megaMatch = query.match(/^超級(.+)|(.+)[- ]?(mega|超級|超|m)[- ]?(x|y)?$/i);
@@ -139,7 +160,7 @@ export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any
     const findExact = (norm: string) =>
       pokemonList.find(p => normalize(p.nameEn) === norm || normalize(p.identifier) === norm);
 
-    const exact = findExact(searchNorm);
+    const exact = findExact(normQuery) ?? findExact(searchNorm);
     if (exact) return { match: exact, originalQuery: query, resolvedName: exact.nameEn, isFuzzy: false };
 
     // Gendered species are spelled `Meowstic-F` / `Meowstic-M` by Showdown, and the
@@ -153,9 +174,21 @@ export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any
     const gendered = findExact(genderNorm);
     if (gendered) return { match: gendered, originalQuery: query, resolvedName: gendered.nameEn, isFuzzy: true };
 
-    // Fuzzy matching English
+    // Showdown leaves the default form unnamed, where the dex has `Palafin (Zero)`: the row whose id is the
+    // National Dex number, as other forms start at 10001. It is also the row of a form that only looks
+    // different, unless the dex has that one too (`Squawkabilly-Blue`).
+    const look = speciesOfLook(query);
+    const plain = (look && pokemonList.find(p => normalize(p.nameEn).startsWith(normQuery)))
+      || pokemonList.find(p => p.id < 10000 && normalize(withoutForm(p.nameEn)) === normalize(look ?? query));
+    if (plain) return { match: plain, originalQuery: query, resolvedName: plain.nameEn, isFuzzy: true };
+
+    // Fuzzy matching English. A name that belongs to a Pokémon is no typo for another one: `Gastrodon`,
+    // which Champions doesn't have, is not `Bastiodon`.
+    const named = engineSpecies.find(s => normalize(s.name) === normQuery);
+    const itself = named && new RegExp(`\\b${named.baseSpecies ?? named.name}\\b`);
     let bestMatch: any = null, maxSim = 0.0;
     for (const p of pokemonList) {
+      if (itself && !itself.test(p.nameEn)) continue;
       const nameEnSim = getSimilarity(normQuery, normalize(p.nameEn));
       const identSim = p.identifier ? getSimilarity(normQuery, normalize(p.identifier)) : 0;
       const sim = Math.max(nameEnSim, identSim);

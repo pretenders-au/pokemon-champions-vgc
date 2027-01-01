@@ -1,4 +1,5 @@
 import { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
+import { bareNature, getFormattedNature } from '@/features/pokemon/utils/pokemon-natures';
 
 export const formatShowdownSet = (config: PokemonConfig, speciesName: string): string => {
   const lines: string[] = [];
@@ -30,8 +31,7 @@ export const formatShowdownSet = (config: PokemonConfig, speciesName: string): s
   }
 
   // Nature
-  const baseNature = config.nature.split(' (')[0].trim();
-  lines.push(`${baseNature} Nature`);
+  lines.push(`${bareNature(getFormattedNature(config.nature))} Nature`);
 
   // Moves
   for (const move of config.moves) {

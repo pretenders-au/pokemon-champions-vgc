@@ -3,7 +3,7 @@ import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import StatGrid from '@/components/molecules/StatGrid';
 import { MoveData } from '@/components/molecules/MoveSearchSelect';
 import { POKEMON_PRESETS, PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
-import { PokemonConfig, BuildEditor, AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
+import { PokemonConfig, BuildEditor } from '@/features/pokemon/hooks/usePokemonEditor';
 import ShowdownImportModal from '@/components/organisms/ShowdownImportModal';
 import ShowdownExportModal from '@/components/organisms/ShowdownExportModal';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
@@ -56,11 +56,7 @@ const PokemonConfigForm: React.FC<PokemonConfigFormProps> = ({
 
   const handleExportShowdown = () => {
     if (!selectedPokemon) return;
-    const speciesName = config.form && selectedPokemon.id === AEGISLASH_ID
-      ? `${selectedPokemon.nameEn}-${config.form}`
-      : selectedPokemon.nameEn;
-    
-    const showdownText = formatShowdownSet(config, speciesName);
+    const showdownText = formatShowdownSet(config, selectedPokemon.nameEn);
     setExportText(showdownText);
     setIsExportModalOpen(true);
   };

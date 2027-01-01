@@ -5,6 +5,8 @@ import { MoveData } from '@/components/molecules/MoveSearchSelect';
 import { PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
 import { NATURES, getNatureFromStats, getFormattedNature, toggleNature } from '@/features/pokemon/utils/pokemon-natures';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
+import { resolveSet, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
+import { appDex } from '@/features/pokemon/utils/appDex';
 
 /**
  * How a Pokémon build is edited, independent of who owns the state.
@@ -346,51 +348,25 @@ export const usePokemonEditor = (initialConfig?: PokemonConfig) => {
   }, []);
 
   const handleImportShowdown = useCallback(async (set: ParsedShowdownSet, pokemonList: PokemonBaseStats[], moveList: MoveData[]) => {
-    const normalizeName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const showdownNorm = normalizeName(set.species);
-    
-    let p = pokemonList.find(p => normalizeName(p.nameEn) === showdownNorm);
+    const result = await resolveSet(set, appDex(pokemonList, moveList));
 
-    if (!p) {
-      const megaMatch = showdownNorm.match(/^([a-z]+)mega([xy])?$/);
-      if (megaMatch) {
-        const expectedDbMega = `mega${megaMatch[1]}${megaMatch[2] || ''}`;
-        p = pokemonList.find(p => normalizeName(p.nameEn) === expectedDbMega);
-      }
-    }
-    
-    if (!p && showdownNorm === 'indeedeef') {
-      p = pokemonList.find(p => normalizeName(p.nameEn) === 'indeedee');
-    }
-
-    if (!p) {
-      const prefix = set.species.toLowerCase().split('-')[0];
-      p = pokemonList.find(p => p.nameEn.toLowerCase() === prefix) || 
-          pokemonList.find(p => p.nameEn.toLowerCase().includes(prefix));
-    }
-
-    if (!p) {
-      alert(`Could not find Pokémon matching "${set.species}"`);
+    // Aborts on the first failure, like every import of a single set.
+    if (!result.ok || result.errors.length > 0) {
+      const { kind, value } = result.errors[0];
+      alert(`Could not find ${KIND_LABEL[kind]} matching "${value}"`);
       return;
     }
-
-    let abilityNames: string[] = [];
-    try {
-      abilityNames = await pokemonRepository.getPokemonAbilities(p.id);
-    } catch (e) {}
-
-    const movesData = set.moves.map(mName => moveList.find(m => m.nameEn.toLowerCase() === mName.toLowerCase()) || null);
-    while (movesData.length < 4) movesData.push(null);
+    const { corrections } = result;
+    const { pokemon, abilityNames, activeAbility, item, movesData } = result.resolved;
 
     dispatch({
       type: 'IMPORT_SHOWDOWN_SET',
-      payload: {
-        pokemon: p,
-        abilities: abilityNames,
-        movesData: movesData.slice(0, 4),
-        set
-      }
+      payload: { pokemon, abilities: abilityNames, movesData, set: { ...set, ability: activeAbility, item } }
     });
+
+    if (corrections.length > 0) {
+      window.dispatchEvent(new CustomEvent('showdown-imported', { detail: { side: 'single', corrections } }));
+    }
   }, []);
 
   const setSp = useCallback((key: string, val: number) => {

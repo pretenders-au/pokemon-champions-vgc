@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import SidePanel from './SidePanel';
 import { initialSide } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
@@ -23,12 +23,12 @@ const state = {
   p2: { ...initialSide },
 } as unknown as CalcState;
 
-const renderPanel = (side: 'p1' | 'p2' = 'p1') => {
+const renderPanel = (side: 'p1' | 'p2' = 'p1', hpPercent = 100) => {
   const dispatch = vi.fn<(a: CalcAction) => void>();
   render(
     <SidePanel
       side={side}
-      state={state}
+      state={{ ...state, [side]: { ...state[side], hpPercent } }}
       dispatch={dispatch}
       pokemonList={pokemonList}
       moveList={[] as MoveData[]}
@@ -62,6 +62,15 @@ describe('SidePanel wiring', () => {
     const { lastAction } = renderPanel();
     fireEvent.change(screen.getByRole('slider', { name: /current hp percent/i }), { target: { value: '50' } });
     expect(lastAction()).toMatchObject({ type: 'SET_HP_PERCENT', payload: { side: 'p1' } });
+  });
+
+  it('keeps the HP that was typed: the 15 of 150 must not turn into a 14', () => {
+    const { lastAction } = renderPanel();
+    fireEvent.change(screen.getByDisplayValue('183'), { target: { value: '15' } });
+    const { val } = (lastAction() as Extract<CalcAction, { type: 'SET_HP_PERCENT' }>).payload;
+    cleanup();
+    renderPanel('p1', val);
+    expect(screen.getByDisplayValue('15')).toBeTruthy();
   });
 
   it('addresses the side it was rendered for', () => {

@@ -9,7 +9,8 @@ import { PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
 interface TeamMemberEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (config: PokemonConfig) => void;
+  /** Whether it was saved. */
+  onSave: (config: PokemonConfig) => Promise<boolean>;
   initialConfig?: PokemonConfig | null;
   pokemonList: PokemonBaseStats[];
   moveList: MoveData[];
@@ -33,9 +34,8 @@ const TeamMemberEditorModal: React.FC<TeamMemberEditorModalProps> = ({
     }
   }, [isOpen, initialConfig, loadConfig]);
 
-  const handleSave = () => {
-    onSave(state);
-    onClose();
+  const handleSave = async () => {
+    if (await onSave(state)) onClose();
   };
 
   return (

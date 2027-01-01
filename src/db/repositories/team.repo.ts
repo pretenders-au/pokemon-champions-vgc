@@ -1,6 +1,3 @@
-import { getDb } from '@/db';
-import { teams, teamMembers } from '@/db/schema';
-import { eq, desc } from 'drizzle-orm';
 import { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 
 export interface Team {
@@ -20,122 +17,63 @@ export interface TeamWithMembers extends Team {
   members: TeamMember[];
 }
 
+// localStorage is the only store: sql.js is rebuilt from the shipped file on every page load.
+// The app and the Android floating window are two pages sharing it (so are two tabs), so every
+// write starts from what is stored now, never from what this page read earlier.
+export const TEAMS_KEY = 'vgc_teams';
+
+const readAll = async (): Promise<TeamWithMembers[]> => {
+  // A page stands still while it asks something, and hears what was saved elsewhere meanwhile only after giving the browser a turn.
+  await new Promise((done) => setTimeout(done));
+  return (JSON.parse(localStorage.getItem(TEAMS_KEY) ?? '[]') as TeamWithMembers[])
+    .map((t) => ({ ...t, createdAt: new Date(t.createdAt) }));
+};
+
+const writeAll = (teams: TeamWithMembers[]) => localStorage.setItem(TEAMS_KEY, JSON.stringify(teams));
+
+/** A Pokémon keeps its id while it stays in the team as what it is, so an editor left open on it, here or in another window, still finds it. */
+const toMembers = (teamId: string, members: PokemonConfig[], before: TeamMember[] = []): TeamMember[] => {
+  const left = [...before];
+  const take = (is: (m: TeamMember) => boolean) => {
+    const i = left.findIndex(is);
+    return i < 0 ? undefined : left.splice(i, 1)[0].id;
+  };
+  const same = members.map((c) => take((m) => JSON.stringify(m.configuration) === JSON.stringify(c)));
+  return members.map((configuration, order) => ({
+    id: same[order] ?? take((m) => m.configuration.selectedId === configuration.selectedId) ?? crypto.randomUUID(),
+    teamId, configuration, order,
+  }));
+};
+
 export const teamRepository = {
   async getAllTeams(): Promise<TeamWithMembers[]> {
-    const db = await getDb();
-    const fetchedTeams = await db.select().from(teams).orderBy(desc(teams.createdAt));
-    const teamsWithMembers: TeamWithMembers[] = [];
-    
-    for (const team of fetchedTeams) {
-      const fetchedMembers = await db
-        .select()
-        .from(teamMembers)
-        .where(eq(teamMembers.teamId, team.id))
-        .orderBy(teamMembers.order);
-        
-      teamsWithMembers.push({
-        ...team,
-        createdAt: new Date(team.createdAt),
-        members: fetchedMembers.map(m => ({
-          ...m,
-          configuration: typeof m.configuration === 'string' 
-            ? JSON.parse(m.configuration) 
-            : m.configuration,
-        })),
-      });
-    }
-    
-    return teamsWithMembers;
+    return (await readAll()).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   },
 
   async getTeamById(teamId: string): Promise<TeamWithMembers | null> {
-    const db = await getDb();
-    const fetchedTeams = await db.select().from(teams).where(eq(teams.id, teamId));
-    
-    if (fetchedTeams.length === 0) return null;
-    
-    const team = fetchedTeams[0];
-    const fetchedMembers = await db
-      .select()
-      .from(teamMembers)
-      .where(eq(teamMembers.teamId, teamId))
-      .orderBy(teamMembers.order);
-      
-    return {
-      ...team,
-      createdAt: new Date(team.createdAt),
-      members: fetchedMembers.map(m => ({
-        ...m,
-        configuration: typeof m.configuration === 'string' 
-          ? JSON.parse(m.configuration) 
-          : m.configuration,
-      })),
-    };
+    return (await readAll()).find((t) => t.id === teamId) ?? null;
   },
 
   async createTeam(name: string, members: PokemonConfig[] = []): Promise<string> {
-    const db = await getDb();
-    const newTeamId = crypto.randomUUID();
-    
-    await db.insert(teams).values({
-      id: newTeamId,
-      name,
-      createdAt: new Date(),
-    });
-    
-    for (let i = 0; i < members.length; i++) {
-      await db.insert(teamMembers).values({
-        id: crypto.randomUUID(),
-        teamId: newTeamId,
-        configuration: JSON.stringify(members[i]),
-        order: i,
-      });
-    }
-    
-    return newTeamId;
+    const id = crypto.randomUUID();
+    writeAll([...await readAll(), { id, name, createdAt: new Date(), members: toMembers(id, members) }]);
+    return id;
   },
 
-  async updateTeam(teamId: string, name: string, members: PokemonConfig[]): Promise<void> {
-    const db = await getDb();
-    await db.update(teams)
-      .set({ name })
-      .where(eq(teams.id, teamId));
-      
-    await db.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
-    
-    for (let i = 0; i < members.length; i++) {
-      await db.insert(teamMembers).values({
-        id: crypto.randomUUID(),
-        teamId,
-        configuration: JSON.stringify(members[i]),
-        order: i,
-      });
-    }
+  /**
+   * `edit` gets the team as it is stored now, or nothing if it was deleted elsewhere in the meantime: it
+   * comes back then, as saving an edit must not drop it. False, and nothing saved, for more than six Pokémon.
+   */
+  async updateTeam(teamId: string, edit: (stored?: TeamWithMembers) => { name: string; members: PokemonConfig[] }): Promise<boolean> {
+    const teams = await readAll();
+    const before = teams.find((t) => t.id === teamId);
+    const { name, members } = edit(before);
+    if (members.length > 6) return false;
+    writeAll([...teams.filter((t) => t.id !== teamId), { id: teamId, name, createdAt: before?.createdAt ?? new Date(), members: toMembers(teamId, members, before?.members) }]);
+    return true;
   },
 
   async deleteTeam(teamId: string): Promise<void> {
-    const db = await getDb();
-    await db.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
-    await db.delete(teams).where(eq(teams.id, teamId));
+    writeAll((await readAll()).filter((t) => t.id !== teamId));
   },
-  
-  async restoreTeam(team: TeamWithMembers): Promise<void> {
-    const db = await getDb();
-    const existing = await db.select().from(teams).where(eq(teams.id, team.id));
-    if (existing.length === 0) {
-      await db.insert(teams).values({
-        id: team.id,
-        name: team.name,
-        createdAt: new Date(team.createdAt),
-      });
-      for (const member of team.members) {
-        await db.insert(teamMembers).values({
-          id: member.id,
-          teamId: team.id,
-          configuration: JSON.stringify(member.configuration),
-          order: member.order,
-        });
-      }
-    }
-  }
 };

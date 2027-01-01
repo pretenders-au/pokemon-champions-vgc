@@ -1,4 +1,4 @@
-import { useReducer } from 'react';
+import { useEffect, useReducer } from 'react';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import { MoveData } from '@/components/molecules/MoveSearchSelect';
 import { getNatureFromStats, getFormattedNature, toggleNature } from '@/features/pokemon/utils/pokemon-natures';
@@ -41,6 +41,8 @@ export interface SideState {
   faintedCount: number;
   loadedFromScan: boolean;
   form?: 'Shield' | 'Blade';
+  /** By id, the ability of each form this one was swapped from: a Mega that goes back has it again. */
+  formAbility?: Record<number, string | null>;
 }
 
 export interface FieldState {
@@ -57,6 +59,10 @@ export interface FieldState {
 export interface CalcState extends FieldState {
   p1: SideState;
   p2: SideState;
+  /** The battle the conditions belong to, from `readBattleId`. */
+  battleId: string | null;
+  /** Whose damage the phone layouts show. */
+  dir: 'p1' | 'p2';
 }
 
 export type SideAction = 
@@ -99,7 +105,9 @@ export type FieldAction =
   | { type: 'TOGGLE_GRAVITY' }
   | { type: 'TOGGLE_TRICK_ROOM' };
 
-export type CalcAction = SideAction | FieldAction;
+export type CalcAction = SideAction | FieldAction
+  | { type: 'START_BATTLE', payload: string | null }
+  | { type: 'SET_DIRECTION', payload: 'p1' | 'p2' };
 
 export const initialSide: SideState = {
   selectedId: null,
@@ -133,13 +141,30 @@ export const initialState: CalcState = {
   p2: initialSide,
   weather: 'None',
   terrain: 'None',
-  isSpreadTarget: false,
+  isSpreadTarget: true,
   isFairyAura: false,
   isDarkAura: false,
   isAuraBreak: false,
   isGravity: false,
   isTrickRoom: false,
+  battleId: null,
+  dir: 'p1',
 };
+
+/** What stays up on a side when another Pokémon takes its place. */
+const sideConditions = ({ isReflect, isLightScreen, isAuroraVeil, isTailwind, faintedCount }: SideState) =>
+  ({ isReflect, isLightScreen, isAuroraVeil, isTailwind, faintedCount });
+
+/** The same build, as it enters a battle. */
+const freshSide = (side: SideState): SideState => ({
+  ...(side.form === 'Blade' ? sideReducer(side, { type: 'TOGGLE_AEGISLASH_FORM', payload: { side: 'p1' } }) : side),
+  ...sideConditions(initialSide),
+  isHelpingHand: false,
+  isFriendGuard: false,
+  stages: initialSide.stages,
+  hpPercent: initialSide.hpPercent,
+  movesForceCrit: initialSide.movesForceCrit,
+});
 
 export function sideReducer(state: SideState, action: SideAction): SideState {
   switch (action.type) {
@@ -215,7 +240,8 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
         ...state,
         spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
         nature: 'Hardy',
-        item: null, loadedFromScan: false,
+        activeAbility: state.abilities[0] ?? null, formAbility: undefined,
+        item: null,
       };
     }
     case 'SWAP_FORM': {
@@ -226,6 +252,7 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
       return {
         ...state,
         selectedId: p.id,
+        formAbility: { ...state.formAbility, [state.selectedId!]: state.activeAbility },
         type1: p.type1,
         type2: p.type2,
         isTypeOverridden: false,
@@ -241,6 +268,7 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
       const { pokemon: p } = action.payload;
       return {
         ...initialSide,
+        ...sideConditions(state),
         selectedId: p.id,
         type1: p.type1,
         type2: p.type2,
@@ -292,10 +320,11 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
     }
     case 'SET_ABILITIES': {
       const { abilities } = action.payload;
+      const before = state.formAbility?.[state.selectedId!];
       return {
         ...state,
         abilities,
-        activeAbility: abilities[0] || null
+        activeAbility: before && abilities.includes(before) ? before : abilities[0] || null
       };
     }
     case 'SET_ACTIVE_ABILITY': {
@@ -318,6 +347,7 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
       const { pokemon: p, abilities, movesData, preset } = action.payload;
       return {
         ...initialSide,
+        ...sideConditions(state),
         selectedId: p.id,
         type1: p.type1,
         type2: p.type2,
@@ -349,6 +379,7 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
       const { pokemon: p, abilities, movesData, set } = action.payload;
       return {
         ...initialSide,
+        ...sideConditions(state),
         selectedId: p.id,
         type1: p.type1,
         type2: p.type2,
@@ -385,6 +416,7 @@ export function sideReducer(state: SideState, action: SideAction): SideState {
 
       return {
         ...initialSide,
+        ...sideConditions(state),
         selectedId: p.id,
         type1: config.type1 ?? p.type1,
         type2: config.type2 ?? p.type2,
@@ -434,6 +466,11 @@ export function fieldReducer(state: FieldState, action: FieldAction): FieldState
 }
 
 export function calcReducer(state: CalcState, action: CalcAction): CalcState {
+  if (action.type === 'SET_DIRECTION') return { ...state, dir: action.payload };
+  if (action.type === 'START_BATTLE') {
+    if (action.payload === state.battleId) return state;
+    return { ...initialState, battleId: action.payload, p1: freshSide(state.p1), p2: freshSide(state.p2) };
+  }
   if (
     action.type === 'SET_WEATHER' ||
     action.type === 'SET_TERRAIN' ||
@@ -456,7 +493,12 @@ export function calcReducer(state: CalcState, action: CalcAction): CalcState {
   return state;
 }
 
+// The page unmounts when the user changes page, turns a tablet or closes the floating window. The
+// matchup outlives it, until the app is reloaded.
+let lastState = initialState;
+
 export function useCalculatorState() {
-  const [state, dispatch] = useReducer(calcReducer, initialState);
+  const [state, dispatch] = useReducer(calcReducer, lastState);
+  useEffect(() => { lastState = state; }, [state]);
   return { state, dispatch };
 }

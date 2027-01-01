@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useTeams, TeamWithMembers } from '@/features/teams/hooks/useTeams';
+import { useTeams, TeamMember, TeamWithMembers } from '@/features/teams/hooks/useTeams';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import ItemImage from '@/components/atoms/ItemImage';
 import TeamExportModal from '@/components/organisms/TeamExportModal';
@@ -20,7 +20,7 @@ import { ArenaAddTeam } from '@/features/teams/components/mobile/ArenaAddTeam';
 import { ArenaReviewMon } from '@/features/teams/components/mobile/ArenaReviewMon';
 
 const TeamsPage: React.FC = () => {
-  const { teams, loading: teamsLoading, error, createTeam, deleteTeam, updateTeam } = useTeams();
+  const { teams, loading: teamsLoading, error, createTeam, deleteTeam, updateTeam, saveMember } = useTeams();
   const { format } = useFormat();
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,17 +37,9 @@ const TeamsPage: React.FC = () => {
   const isMobile = mode === 'arena';
   // Landscape "new team" full-screen view + which team to focus after a create.
   const [creatingTeam, setCreatingTeam] = useState(false);
-  const [editTeamId, setEditTeamId] = useState<string | null>(null); // when set, the add-team page edits this team
+  const [editedTeam, setEditedTeam] = useState<TeamWithMembers | null>(null); // when set, the add-team page edits this team
   const [focusTeamId, setFocusTeamId] = useState<string | null>(null);
-  const [reviewTarget, setReviewTarget] = useState<{ teamId: string; memberId: string } | null>(null);
-  const prevTeamCount = useRef(0);
-  useEffect(() => {
-    if (creatingTeam && teams.length > prevTeamCount.current) {
-      const newest = [...teams].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-      if (newest) { setFocusTeamId(newest.id); setCreatingTeam(false); }
-    }
-    prevTeamCount.current = teams.length;
-  }, [teams, creatingTeam]);
+  const [reviewTarget, setReviewTarget] = useState<{ team: TeamWithMembers; member: TeamMember } | null>(null);
 
   const handleImportTeam = async (sets: ParsedShowdownSet[], opts?: { name?: string; navigate?: boolean; teamId?: string }) => {
     const { members: newMembers, corrections, errors } = await resolveSets(sets.slice(0, 6), appDex(pokemonList, moveList));
@@ -65,7 +57,7 @@ const TeamsPage: React.FC = () => {
     const teamName = opts?.name?.trim() || existing?.name || (sets[0].species + "'s Team");
     let teamId: string;
     if (opts?.teamId) {
-      await updateTeam(opts.teamId, teamName, newMembers);
+      await updateTeam(opts.teamId, () => ({ name: teamName, members: newMembers }));
       teamId = opts.teamId;
     } else {
       teamId = await createTeam(teamName, newMembers);
@@ -79,53 +71,44 @@ const TeamsPage: React.FC = () => {
     return teamId;
   };
 
-  const handleSavePlayerTeam = async (members: PokemonConfig[]) => {
+  const handleSavePlayerTeam = async (members: PokemonConfig[], name: string) => {
     if (!members.length) return;
     const first = pokemonList.find(p => p.id === members[0].selectedId);
-    const teamId = await createTeam(`${first?.nameEn ?? 'Scanned'}'s Team`, members);
-    if (mode !== 'arena-landscape') navigate(`/teams/${teamId}`);
+    const teamId = await createTeam(name.trim() || `${first?.nameEn ?? 'Scanned'}'s Team`, members);
+    if (mode === 'arena-landscape') finishAddTeam(teamId);
+    else navigate(`/teams/${teamId}`);
   };
 
+  // An editor stays open on a team that another tab deletes, and saving brings the team back.
+  const asStored = (team: TeamWithMembers) => teams.find((t) => t.id === team.id) ?? team;
+
   const handleSaveReviewedMon = async (config: PokemonConfig) => {
-    if (!reviewTarget) return;
-    const team = teams.find((t) => t.id === reviewTarget.teamId);
-    if (team) {
-      const members = team.members.map((m) => (m.id === reviewTarget.memberId ? config : m.configuration));
-      await updateTeam(team.id, team.name, members);
-    }
-    setReviewTarget(null);
+    if (reviewTarget && await saveMember(reviewTarget.team, reviewTarget.member, config)) setReviewTarget(null);
   };
 
   const handleDeleteTeam = async (id: string, name: string) => {
     if (window.confirm(`Are you sure you want to delete the team "${name}"?`)) {
       await deleteTeam(id);
+      setReviewTarget(null); // may still be open behind the upright layout
     }
   };
 
-  const reviewTeam = reviewTarget ? teams.find((t) => t.id === reviewTarget.teamId) : null;
-  const reviewMember = reviewTeam && reviewTarget ? reviewTeam.members.find((m) => m.id === reviewTarget.memberId) : null;
-  const editTeam = editTeamId ? teams.find((t) => t.id === editTeamId) : null;
-  const closeAddTeam = () => { setCreatingTeam(false); setEditTeamId(null); };
+  const editTeam = editedTeam && asStored(editedTeam);
+  const closeAddTeam = () => { setCreatingTeam(false); setEditedTeam(null); };
+  const finishAddTeam = (teamId: string) => { setFocusTeamId(teamId); closeAddTeam(); };
 
   // Shared by the landscape and portrait ArenaAddTeam full-screen flows.
-  const handleAddTeamScanSave = async (members: PokemonConfig[]) => {
-    if (editTeamId) {
-      const tm = teams.find((t) => t.id === editTeamId);
-      if (tm) await updateTeam(editTeamId, tm.name, members);
-      setFocusTeamId(editTeamId); closeAddTeam();
-    } else {
-      await handleSavePlayerTeam(members);
-    }
-  };
   const handleAddTeamCreate = async (name: string, members: PokemonConfig[]) => {
-    if (editTeamId) {
-      await updateTeam(editTeamId, name.trim() || editTeam?.name || 'Team', members);
-      setFocusTeamId(editTeamId); closeAddTeam();
+    if (editTeam) {
+      await updateTeam(editTeam.id, () => ({ name: name.trim() || editTeam.name, members }));
+      finishAddTeam(editTeam.id);
     } else {
       const nm = name.trim() || `${pokemonList.find((p) => p.id === members[0]?.selectedId)?.nameEn ?? 'New'}'s Team`;
-      await createTeam(nm, members);
+      finishAddTeam(await createTeam(nm, members));
     }
   };
+  const handleAddTeamScanSave = (members: PokemonConfig[], name: string) =>
+    editTeam ? handleAddTeamCreate(name, members) : handleSavePlayerTeam(members, name);
 
   // Desktop /teams/new page: create then land on the new team's detail.
   const handleCreateFromNewPage = async (name: string, members: PokemonConfig[]) => {
@@ -138,24 +121,24 @@ const TeamsPage: React.FC = () => {
   if (isMobile || mode === 'arena-landscape') {
     return (
       <>
-        {mode === 'arena-landscape' ? (
-          creatingTeam ? (
-            <ArenaAddTeam
-              portrait={false}
-              pokemonList={pokemonList}
-              moveList={moveList}
-              initialName={editTeam?.name}
-              initialConfigs={editTeam ? editTeam.members.map((m) => m.configuration) : undefined}
-              submitLabel={editTeam ? 'Save changes' : undefined}
-              onBack={closeAddTeam}
-              onScanSave={handleAddTeamScanSave}
-              onCreate={handleAddTeamCreate}
-            />
-          ) : reviewMember && reviewTeam ? (
+        {creatingTeam ? (
+          <ArenaAddTeam
+            portrait={isMobile}
+            pokemonList={pokemonList}
+            moveList={moveList}
+            initialName={editTeam?.name}
+            initialConfigs={editTeam ? editTeam.members.map((m) => m.configuration) : undefined}
+            submitLabel={editTeam ? 'Save changes' : undefined}
+            onBack={closeAddTeam}
+            onScanSave={handleAddTeamScanSave}
+            onCreate={handleAddTeamCreate}
+          />
+        ) : mode === 'arena-landscape' ? (
+          reviewTarget ? (
             <ArenaReviewMon
               portrait={false}
-              member={reviewMember}
-              teamName={reviewTeam.name}
+              member={reviewTarget.member}
+              teamName={asStored(reviewTarget.team).name}
               pokemonList={pokemonList}
               moveList={moveList}
               onBack={() => setReviewTarget(null)}
@@ -167,21 +150,12 @@ const TeamsPage: React.FC = () => {
               teams={teams} pokemonList={pokemonList} loading={teamsLoading} error={error}
               onNew={() => setCreatingTeam(true)}
               focusId={focusTeamId}
-              onEdit={(id) => { setEditTeamId(id); setCreatingTeam(true); }}
+              onEdit={(team) => { setEditedTeam(team); setCreatingTeam(true); }}
               onDelete={handleDeleteTeam}
               onExport={setExportTeam}
-              onReviewMon={(teamId, memberId) => setReviewTarget({ teamId, memberId })}
+              onReviewMon={(team, member) => setReviewTarget({ team, member })}
             />
           )
-        ) : creatingTeam ? (
-          <ArenaAddTeam
-            portrait
-            pokemonList={pokemonList}
-            moveList={moveList}
-            onBack={closeAddTeam}
-            onScanSave={handleAddTeamScanSave}
-            onCreate={handleAddTeamCreate}
-          />
         ) : (
           <ArenaTeams
             teams={teams} loading={teamsLoading} error={error}

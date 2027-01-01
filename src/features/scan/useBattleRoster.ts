@@ -1,16 +1,22 @@
 import { useCallback, useState } from 'react';
-import { clearBattleRoster, readBattleRoster, saveBattleRoster } from './battleRoster';
+import { useStorageChange } from '@/hooks/useStorageChange';
+import { BATTLE_ID_KEY, clearBattleRoster, readBattleId, readBattleRoster, saveBattleRoster } from './battleRoster';
+
+const read = () => ({ roster: readBattleRoster(), battleId: readBattleId() });
 
 export function useBattleRoster() {
-  const [roster, setRoster] = useState<number[] | null>(() => readBattleRoster());
+  const [battle, setBattle] = useState<ReturnType<typeof read>>(read);
   const confirmRoster = useCallback((ids: number[]) => {
     if (ids.length === 0) return;
     saveBattleRoster(ids);
-    setRoster(ids);
+    setBattle({ roster: ids, battleId: readBattleId() });
   }, []);
   const clearRoster = useCallback(() => {
     clearBattleRoster();
-    setRoster(null);
+    setBattle((b) => ({ ...b, roster: null }));
   }, []);
-  return { roster, confirmRoster, clearRoster };
+  // The floating window or the app confirmed a roster the other one should use too.
+  const followOtherWindow = useCallback(() => setBattle(read()), []);
+  useStorageChange(BATTLE_ID_KEY, followOtherWindow);
+  return { ...battle, confirmRoster, clearRoster };
 }

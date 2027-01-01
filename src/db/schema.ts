@@ -235,6 +235,7 @@ export const pokemonAbilitiesRelations = relations(pokemonAbilities, ({ one }) =
   }),
 }));
 
+// Unused: teams are kept in localStorage (see team.repo.ts), not in this read-only file.
 export const teams = sqliteTable('teams', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

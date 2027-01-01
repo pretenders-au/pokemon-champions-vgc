@@ -65,7 +65,7 @@ const DamageCalculatorTemplate: React.FC<DamageCalculatorTemplateProps> = ({
             </div>
 
             <div className="flex items-center gap-6">
-              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Target Mode</Typography>
+              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Spread Moves</Typography>
               <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
                 <button
                   onClick={() => onSpreadTargetChange(false)}
@@ -76,7 +76,7 @@ const DamageCalculatorTemplate: React.FC<DamageCalculatorTemplateProps> = ({
                       : 'text-ink-3 hover:text-ink-1'}
                   `}
                 >
-                  Single
+                  1 target
                 </button>
                 <button
                   onClick={() => onSpreadTargetChange(true)}
@@ -87,7 +87,7 @@ const DamageCalculatorTemplate: React.FC<DamageCalculatorTemplateProps> = ({
                       : 'text-ink-3 hover:text-ink-1'}
                   `}
                 >
-                  Spread
+                  2 targets
                 </button>
               </div>
             </div>

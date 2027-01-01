@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
+import type { CalcState, CalcAction, SideState } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import { COMMON_SPREADS } from '@/features/damage-calculator/utils/common-spreads';
 import { TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
@@ -17,6 +17,16 @@ const SIDE_EFFECTS: { key: 'isReflect' | 'isLightScreen' | 'isAuroraVeil' | 'isH
 const STAGE_STATS: { key: string; label: string }[] = [
   { key: 'atk', label: 'Atk' }, { key: 'def', label: 'Def' }, { key: 'spa', label: 'SpA' },
   { key: 'spd', label: 'SpD' }, { key: 'spe', label: 'Spe' },
+];
+/** What is set on a side in this sheet, to show beside the damage: it outlives the sheet, and the page. */
+export const sideEffectsOn = (s: SideState, attacking: boolean): string[] => [
+  ...(s.hpPercent < 100 ? [`HP ${Math.round(s.hpPercent)}%`] : []),
+  ...STAGE_STATS.filter(({ key }) => s.stages[key]).map(({ key, label }) => `${label} ${s.stages[key] > 0 ? '+' : ''}${s.stages[key]}`),
+  ...SIDE_EFFECTS.filter(({ key }) => s[key]).map(({ label }) => label),
+  ...(s.faintedCount > 0 ? [`${s.faintedCount} fainted`] : []),
+  ...(s.form === 'Blade' ? ['Blade'] : []),
+  ...(s.isTypeOverridden ? ['Types overridden'] : []),
+  ...(attacking && s.moves[s.activeMoveIndex] && s.movesForceCrit[s.activeMoveIndex] ? ['Always crit'] : []),
 ];
 
 const stepBtn: React.CSSProperties = {
@@ -96,8 +106,8 @@ export function ArenaAdvancedSheet({ open, onClose, side, state, dispatch, onApp
         </div>
 
         <Section title="Current HP">
-          <Row label={`${s.hpPercent}%`}>
-            <Stepper value={s.hpPercent} min={0} max={100} step={5} suffix="%" onChange={(v) => dispatch({ type: 'SET_HP_PERCENT', payload: { side, val: v } })} />
+          <Row label={`${Math.round(s.hpPercent)}%`}>
+            <Stepper value={Math.round(s.hpPercent)} min={0} max={100} step={5} suffix="%" onChange={(v) => dispatch({ type: 'SET_HP_PERCENT', payload: { side, val: v } })} />
           </Row>
         </Section>
 

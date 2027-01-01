@@ -28,9 +28,6 @@ const OverlayApp: React.FC = () => {
   const pokemonList = usePokemonList(format);
   const { roster, confirmRoster } = useBattleRoster();
   const moveList = useMoveList();
-  // Restore-from-localStorage inside useTeams hydrates this WebView's in-memory
-  // DB with existing teams BEFORE any save — otherwise the persist effect would
-  // clobber localStorage['vgc_teams'] with only the new team.
   const { createTeam } = useTeams();
   const [playerFrame, setPlayerFrame] = useState<{ blob: Blob; seq: number } | null>(null);
   // The overlay panel has its own viewport, so the layout it hands the review card is read
@@ -40,6 +37,7 @@ const OverlayApp: React.FC = () => {
   const [errorReason, setErrorReason] = useState<'empty' | 'battle'>('empty');
   const [confirmSlots, setConfirmSlots] = useState<SlotResult[]>([]);
   const [scanSeq, setScanSeq] = useState(0);
+  const [activeId, setActiveId] = useState<number | null>(null);
   const [overlayDefender, setOverlayDefender] = useState<OverlayDefender | null>(null);
   // Hold-to-peek: the calc panel goes fully transparent while the button is held.
   const [peeking, setPeeking] = useState(false);
@@ -165,6 +163,7 @@ const OverlayApp: React.FC = () => {
       return;
     }
     if (readBattleRoster()) {
+      setOverlayDefender(null); // open it as it was left, without loading the last strip pick again
       setView('calc');
       overlayBridge.setWindowState('panel');
     } else {
@@ -188,6 +187,7 @@ const OverlayApp: React.FC = () => {
 
   const handleStripPick = useCallback((id: number) => {
     seqRef.current += 1;
+    setActiveId(id);
     setOverlayDefender({ id, hpPercent: null, seq: seqRef.current });
     setScanSeq(seqRef.current);
     setView('calc');
@@ -195,8 +195,9 @@ const OverlayApp: React.FC = () => {
   }, []);
 
   if (view === 'idle') {
+    const active = roster?.find((id) => activeId !== null && formFamilyIds([id], pokemonList).has(activeId)) ?? null; // it may have Mega Evolved
     return roster ? (
-      <StripView roster={roster} byId={byId} activeId={overlayDefender?.id ?? null} onPick={handleStripPick} />
+      <StripView roster={roster} byId={byId} activeId={active} onPick={handleStripPick} />
     ) : null;
   }
 
@@ -328,7 +329,7 @@ const OverlayApp: React.FC = () => {
             </button>
           </div>
           <div className="flex-1 min-h-0 overflow-hidden">
-            <DamageCalculatorPage overlayDefender={overlayDefender} overlayHosted />
+            <DamageCalculatorPage overlayDefender={overlayDefender} onDefenderChange={setActiveId} overlayHosted />
           </div>
         </div>
       </div>

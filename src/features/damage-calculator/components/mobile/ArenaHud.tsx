@@ -2,6 +2,8 @@ import React from 'react';
 import type { CalcState } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { DamageResult } from '@/components/organisms/ResultsPanel';
 import { Sprite, Icon, KOVerdict, koVerdictFromText } from '@/design-system/arena';
+import { sideEffectsOn } from './ArenaAdvancedSheet';
+import { fieldEffectsOn } from './ArenaFieldConditions';
 
 /**
  * ArenaHud — the pinned single-direction result HUD (DS-faithful).
@@ -48,9 +50,9 @@ export function ArenaHud({ state, dir, onSwap, p1Results, p2Results, nameOf }: {
         </button>
         <Sprite dex={def.selectedId} name={nameOf(def.selectedId)} size={40} ring tone="danger" />
         <div style={{ minWidth: 0, flex: 1, marginLeft: 2 }}>
-          <div style={{ fontSize: 12, color: 'var(--ink-3)', fontWeight: 700 }}>{moveName}</div>
-          <div style={{ fontSize: 13, color: 'var(--ink-1)', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {nameOf(atk.selectedId)} <span style={{ color: 'var(--ink-3)', fontWeight: 600 }}>vs</span> {nameOf(def.selectedId)}
+          <div style={{ fontSize: 12, color: 'var(--ink-3)', fontWeight: 700 }}>{[moveName, ...fieldEffectsOn(state)].join(' · ')}</div>
+          <div style={{ fontSize: 13, color: 'var(--ink-1)', fontWeight: 700 }}>
+            {[nameOf(atk.selectedId), ...sideEffectsOn(atk, true)].join(' · ')} <span style={{ color: 'var(--ink-3)', fontWeight: 600 }}>vs</span> {[nameOf(def.selectedId), ...sideEffectsOn(def, false)].join(' · ')}
           </div>
         </div>
       </div>

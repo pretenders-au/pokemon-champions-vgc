@@ -5,6 +5,7 @@ import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelec
 import type { LegalIdsBySide } from './scanFrame';
 
 const KEY = 'scan.battleRoster';
+export const BATTLE_ID_KEY = 'scan.battleId';
 
 export function readBattleRoster(): number[] | null {
   try {
@@ -22,10 +23,18 @@ export function readBattleRoster(): number[] | null {
   }
 }
 
+/** Changes each time a roster is confirmed, even the same one: a best-of-three meets it again. */
+export function readBattleId(): string | null {
+  try { return localStorage.getItem(BATTLE_ID_KEY); } catch { return null; }
+}
+
 export function saveBattleRoster(ids: number[]): void {
   if (ids.length === 0) return;
   const unique = [...new Set(ids)];
-  try { localStorage.setItem(KEY, JSON.stringify(unique)); } catch { /* storage unavailable */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(unique));
+    localStorage.setItem(BATTLE_ID_KEY, crypto.randomUUID());
+  } catch { /* storage unavailable */ }
 }
 
 export function clearBattleRoster(): void {

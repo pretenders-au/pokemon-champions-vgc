@@ -20,7 +20,10 @@ const mockGetTeam = vi.fn(() => Promise.resolve({
 vi.mock('@/features/teams/hooks/useTeams', () => ({
   useTeams: () => ({
     getTeam: mockGetTeam,
-    updateTeam: mockUpdateTeam,
+    updateTeam: async (id: string, edit: (stored: unknown) => { name: string; members: unknown[] }) => {
+      const { name, members } = edit(await mockGetTeam());
+      mockUpdateTeam(id, name, members);
+    },
     loading: false
   })
 }));

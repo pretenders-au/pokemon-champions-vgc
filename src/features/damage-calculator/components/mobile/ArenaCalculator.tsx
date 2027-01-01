@@ -40,7 +40,7 @@ export function ArenaCalculator({
   /** Optional slot rendered under the Attacker card's header (my-team chips). */
   attackerExtra?: React.ReactNode;
 }) {
-  const [dir, setDir] = useState<Side>('p1');
+  const { dir } = state;
   const [view, setView] = useState<'damage' | 'speed'>('damage');
   const [picker, setPicker] = useState<{ side: Side; field: CorePickerField } | null>(null);
   const [movePickerSide, setMovePickerSide] = useState<Side | null>(null);
@@ -69,7 +69,7 @@ export function ArenaCalculator({
       <ArenaHud
         state={state}
         dir={dir}
-        onSwap={() => setDir((d) => (d === 'p1' ? 'p2' : 'p1'))}
+        onSwap={() => dispatch({ type: 'SET_DIRECTION', payload: defDir })}
         p1Results={p1Results}
         p2Results={p2Results}
         nameOf={nameOf}
@@ -127,7 +127,7 @@ export function ArenaCalculator({
             youSpeSp={state[dir].spSpe}
             onYouSpeSp={(i) => dispatch({ type: 'SET_SP', payload: { side: dir, key: 'spSpe', val: i } })}
             formula={speedFormula(state[dir])}
-            trickRoom={state.isTrickRoom}
+            trickRoom={state.isTrickRoom} youTailwind={state[dir].isTailwind} oppTailwind={state[defDir].isTailwind}
           />
         </div>
       )}

@@ -57,7 +57,7 @@ export function ArenaMonCard({ side, role, state, dispatch, nameOf, onOpenPicker
           <div style={{ flex: 1, height: 8, background: 'var(--surface-inset)', borderRadius: 999, overflow: 'hidden' }}>
             <div style={{ width: s.hpPercent + '%', height: '100%', background: 'var(--safe)' }} />
           </div>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)' }}>{s.hpPercent}%</span>
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)' }}>{Math.round(s.hpPercent)}%</span>
         </div>
       )}
 

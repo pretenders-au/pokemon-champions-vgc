@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Icon, Sprite, TypeBadge, ItemIcon } from '@/design-system/arena';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import type { TeamWithMembers } from '@/db/repositories/team.repo';
 import { parseShowdownTeam } from '@/features/pokemon/utils/showdown-parser';
-import { resolveSetWith, toConfig } from '@/features/pokemon/utils/showdown-import';
+import { resolveSet, resolveSetWith, toConfig, KIND_LABEL, type Resolution } from '@/features/pokemon/utils/showdown-import';
+import { appDex } from '@/features/pokemon/utils/appDex';
 import { fetchTeamFromUrl } from '@/services/paste-fetcher';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { ArenaPlayerScanReview } from '@/features/scan/ArenaPlayerScanReview';
@@ -18,13 +19,13 @@ export interface ArenaAddTeamProps {
   pokemonList: PokemonBaseStats[];
   moveList: MoveData[];
   onBack: () => void;
-  onScanSave: (members: PokemonConfig[]) => void;
+  onScanSave: (members: PokemonConfig[], name: string) => void;
   onCreate: (name: string, members: PokemonConfig[]) => void | Promise<unknown>;
-  /** Edit mode: pre-fill name + preview the team's current members (no paste needed). */
+  /** Edit mode: pre-fill name + the team's current members, to change in the Build tab. */
   initialName?: string;
   initialConfigs?: PokemonConfig[];
   submitLabel?: string;
-  /** Which method tab to open on (defaults to paste). Portrait scan entry opens on 'scan'. */
+  /** Which method tab to open on (defaults to paste, or to build when editing). */
   initialMethod?: 'paste' | 'scan';
   /** One preview card per row instead of three across. Desktop passes false on
    *  purpose — three across is right there too. See docs/adr/0002. */
@@ -62,40 +63,61 @@ const textArea: React.CSSProperties = {
   fontFamily: 'var(--font-mono)', fontSize: 12, lineHeight: 1.5, outline: 'none',
 };
 
+const notice: React.CSSProperties = {
+  fontSize: 12, fontWeight: 600, color: 'var(--danger)', background: 'var(--danger-soft)',
+  border: '1px solid var(--danger-line)', borderRadius: 'var(--r-sm)', padding: '7px 10px',
+};
+
 /**
  * ArenaAddTeam — the full-screen "New team — import" view (Turn 3b of the Arena
  * design). Paste a Showdown export or a Poképaste link (or scan), see a live
  * preview of the six Pokémon; click a card to fine-tune it (3c); then Create.
- * Also serves edit mode (pre-filled name + paste), where Save updates the team.
+ * Also serves edit mode (pre-filled name + members), where Save updates the team.
  */
 export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveList, onBack, onScanSave, onCreate, initialName, initialConfigs, submitLabel, initialMethod, portrait }) => {
-  const [method, setMethod] = useState<Method>(initialMethod ?? 'paste');
+  const [method, setMethod] = useState<Method>(initialMethod ?? (initialConfigs ? 'build' : 'paste'));
   const [name, setName] = useState(initialName ?? '');
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [edited, setEdited] = useState<Record<number, PokemonConfig>>({});
+  // Keyed by the pasted set each edit was made on (and which one, if it is there twice), so that
+  // changing the text can't move an edit onto another Pokémon.
+  const [edited, setEdited] = useState<Record<string, PokemonConfig>>({});
   const [editIndex, setEditIndex] = useState<number | null>(null);
-  // Build tab: team assembled one Pokémon at a time. Edits write back in place
-  // (no `edited` overlay), so it can't cross-contaminate the paste preview.
-  const [builtConfigs, setBuiltConfigs] = useState<PokemonConfig[]>([]);
+  // Build tab: team assembled one Pokémon at a time, starting from the team being edited.
+  // Edits write back in place (no `edited` overlay), so it can't cross-contaminate the paste preview.
+  const [builtConfigs, setBuiltConfigs] = useState<PokemonConfig[]>(initialConfigs ?? []);
   const [adderKey, setAdderKey] = useState(0); // remount the search box to clear it after each add
 
   const sets = useMemo(() => (method === 'scan' ? [] : parseShowdownTeam(text)), [text, method]);
-  // Render-time resolution: no ability list is available synchronously, so set.ability is
-  // carried through unvalidated. See CONTEXT.md ("Set resolution").
-  const configs = useMemo(
-    () => sets.slice(0, 6).flatMap((s) => {
-      const r = resolveSetWith(s, pokemonList, moveList, null);
-      return r.ok ? [toConfig(s, r.resolved)] : [];
+  // The abilities a Pokémon can have are not there at render: until they are, the pasted one is shown
+  // as it is. See CONTEXT.md ("Set resolution").
+  const [checked, setChecked] = useState<Record<string, Resolution>>({});
+  useEffect(() => {
+    for (const s of sets.slice(0, 6)) {
+      void resolveSet(s, appDex(pokemonList, moveList)).then((r) => setChecked((prev) => ({ ...prev, [JSON.stringify(s)]: r })));
+    }
+  }, [sets, pokemonList, moveList]);
+  const resolutions = useMemo(
+    () => sets.slice(0, 6).map((s, i) => {
+      const id = JSON.stringify(s);
+      const nth = sets.slice(0, i).filter((before) => JSON.stringify(before) === id).length;
+      return { key: `${id}#${nth}`, set: s, ...(checked[id] ?? resolveSetWith(s, pokemonList, moveList, null)) };
     }),
-    [sets, pokemonList, moveList]
+    [sets, pokemonList, moveList, checked]
   );
+  const unrecognized = resolutions.flatMap((r) => (edited[r.key] ? [] : r.errors));
+  // Only who it is: the items, abilities, natures and moves it read are on the cards.
+  const renamed = resolutions.flatMap((r) => (edited[r.key] ? [] : r.corrections)).filter((c) => c.startsWith('Pokémon: '));
+  const pasted = resolutions.flatMap((r) => (r.ok ? [{ key: r.key, config: toConfig(r.set, r.resolved) }] : []));
+  // An edit is gone once the text it was made on is: say so for a Pokémon that is still there.
+  const orphaned = Object.keys(edited).filter((key) => !pasted.some((p) => p.key === key)).map((key) => edited[key].selectedId);
+  const lostEdits = pasted.filter((p) => !edited[p.key] && orphaned.includes(p.config.selectedId));
   // In edit mode, preview the team's real members until the user pastes a replacement.
-  const baseConfigs = sets.length > 0 ? configs : (initialConfigs ?? []);
-  const displayConfigs = method === 'build' ? builtConfigs : baseConfigs.map((cfg, i) => edited[i] ?? cfg);
+  const showsBuilt = method === 'build' || (!!initialConfigs && sets.length === 0);
+  const displayConfigs = showsBuilt ? builtConfigs : pasted.map((p) => edited[p.key] ?? p.config);
   const nameOf = (dex: number | null) => pokemonList.find((p) => p.id === dex)?.nameEn ?? 'Unknown';
 
   // Build tab: append a picked species as a default config (0 SP, Hardy, first ability).
@@ -130,7 +152,19 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
     }
   };
 
-  const create = () => { if (displayConfigs.length > 0) void onCreate(name, displayConfigs); };
+  // Saving replaces the whole team, so ask when another window has changed it since this screen
+  // opened, and before a paste or a scan leaves fewer Pokémon.
+  const stored = JSON.stringify([initialName, initialConfigs]);
+  const [openedWith] = useState(stored);
+  const mayReplace = (members: PokemonConfig[], byHand = false) => {
+    if (!initialConfigs) return true;
+    if (stored !== openedWith) return window.confirm('This team was changed in another window. Replace it with what is shown here?');
+    return byHand || members.length >= initialConfigs.length
+      || window.confirm(`This team has ${initialConfigs.length} Pokémon. Replace it with ${members.length}?`);
+  };
+  const create = () => {
+    if (displayConfigs.length > 0 && mayReplace(displayConfigs, showsBuilt)) void onCreate(name, displayConfigs);
+  };
 
   // 3c editor for a clicked preview card
   if (editIndex != null && displayConfigs[editIndex]) {
@@ -138,6 +172,7 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
     const member = { id: `set-${idx}`, order: idx, configuration: displayConfigs[idx] } as unknown as TeamWithMembers['members'][number];
     return (
       <ArenaReviewMon
+        key={showsBuilt ? idx : pasted[idx].key}
         portrait={portrait}
         member={member}
         teamName={name || 'New team'}
@@ -146,8 +181,8 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
         saveLabel="Apply"
         onBack={() => setEditIndex(null)}
         onSave={(cfg) => {
-          if (method === 'build') setBuiltConfigs((prev) => prev.map((c, i) => (i === idx ? cfg : c)));
-          else setEdited((prev) => ({ ...prev, [idx]: cfg }));
+          if (showsBuilt) setBuiltConfigs((prev) => prev.map((c, i) => (i === idx ? cfg : c)));
+          else setEdited((prev) => ({ ...prev, [pasted[idx].key]: cfg }));
           setEditIndex(null);
         }}
       />
@@ -176,7 +211,10 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', scrollbarWidth: 'none', padding: '14px 16px' }}>
         {/* Keep the scan mounted (just hidden) across method switches so a scanned team isn't lost when toggling to Paste. */}
         <div style={{ display: method === 'scan' ? 'block' : 'none', height: '100%' }}>
-          <ArenaPlayerScanReview portrait={portrait} pokemonList={pokemonList} moveList={moveList} onSave={onScanSave} />
+          <ArenaPlayerScanReview
+            portrait={portrait} pokemonList={pokemonList} moveList={moveList}
+            onSave={(members) => { if (mayReplace(members)) onScanSave(members, name); }}
+          />
         </div>
         {method !== 'scan' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -197,7 +235,16 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
                     style={textArea}
                   />
                 )}
-                {error && <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--danger)', background: 'var(--danger-soft)', border: '1px solid var(--danger-line)', borderRadius: 'var(--r-sm)', padding: '7px 10px' }}>{error}</div>}
+                {error && <div style={notice}>{error}</div>}
+                {lostEdits.length > 0 && (
+                  <div style={notice}>Changes made on the card were dropped because the text changed: {lostEdits.map((p) => nameOf(p.config.selectedId)).join(', ')}</div>
+                )}
+                {renamed.length > 0 && (
+                  <div style={{ ...notice, color: 'var(--ink-2)', background: 'var(--surface-inset)', border: '1px solid var(--line-2)' }}>Auto-corrected: {renamed.map((c) => c.replace('Pokémon: ', '')).join(' · ')}</div>
+                )}
+                {unrecognized.length > 0 && (
+                  <div style={notice}>Not recognized: {unrecognized.map((e) => `${KIND_LABEL[e.kind]} ${e.value}`).join(' · ')}</div>
+                )}
               </>
             )}
             {method === 'build' && (
@@ -230,7 +277,7 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
               </div>
               <div data-testid="add-team-preview-grid" style={{ display: 'grid', gridTemplateColumns: portrait ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: 9 }}>
                 {displayConfigs.map((cfg, i) => {
-                  const isEdited = edited[i] != null;
+                  const isEdited = !showsBuilt && edited[pasted[i].key] != null;
                   const natureStr = natureArrows(cfg.nature);
                   const spStr = SP_FIELDS.filter(([k]) => (cfg[k] as number) > 0).map(([k, l]) => `${l} ${cfg[k]}`).join(' · ');
                   return (

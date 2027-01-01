@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { ArenaCalculatorLandscape } from './ArenaCalculatorLandscape';
 import type { CalcState, SideState } from '@/features/damage-calculator/hooks/useCalculatorState';
@@ -30,7 +30,7 @@ const side = (over: Partial<SideState>): SideState => ({
 const mv = (nameEn: string, typeId = 18) => ({ nameEn, nameZh: null, typeId } as unknown as MoveData);
 
 const state: CalcState = {
-  weather: 'None', terrain: 'None', isSpreadTarget: false,
+  dir: 'p1', weather: 'None', terrain: 'None', isSpreadTarget: false,
   isFairyAura: false, isDarkAura: false, isAuraBreak: false, isGravity: false,
   p1: side({
     selectedId: 987, type1: 'ghost', type2: 'fairy',
@@ -62,7 +62,7 @@ const p1Results = [res('Moonblast', 78, 92.1), res('Shadow Ball', 64.2, 75.6), n
 // deterministically produces a 'guaranteed OHKO' koChanceText (see that file's
 // 'surfaces a koChanceText string on the crit scenario...' test).
 const koState: CalcState = {
-  weather: 'None', terrain: 'None', isSpreadTarget: false,
+  dir: 'p1', weather: 'None', terrain: 'None', isSpreadTarget: false,
   isFairyAura: false, isDarkAura: false, isAuraBreak: false, isGravity: false,
   p1: side({
     selectedId: 987, type1: 'ghost', type2: 'fairy',
@@ -77,11 +77,11 @@ const koState: CalcState = {
   }),
 } as CalcState;
 
-function setup() {
+function setup(over: Partial<CalcState> = {}) {
   const dispatch = vi.fn();
   render(
     <ArenaCalculatorLandscape
-      state={state}
+      state={{ ...state, ...over }}
       dispatch={dispatch}
       pokemonList={pokemonList}
       moveList={[]}
@@ -119,12 +119,52 @@ describe('ArenaCalculatorLandscape', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_ACTIVE_MOVE_SLOT', payload: { side: 'p1', index: 1 } });
   });
 
-  it('the center move header carries the Single/Spread target toggle', () => {
-    const dispatch = setup();
-    // the active move name shows in the header; the target toggle sits beside it
-    expect(screen.getAllByText('Moonblast').length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(screen.getByText('Spread'));
+  it('asks how many targets are left while any move shown is a spread move, active or not', () => {
+    setup(); // Moonblast and Shadow Ball never hit both
+    expect(screen.queryByText('2 targets')).toBeNull();
+    cleanup();
+
+    const dispatch = setup({ p1: { ...state.p1, moves: [mv('Moonblast'), mv('Dazzling Gleam'), null, null] } });
+    fireEvent.click(screen.getByText('2 targets'));
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_SPREAD_TARGET', payload: true });
+    cleanup();
+
+    setup({ p2: { ...state.p2, moves: [mv('Earthquake', 5), null, null, null] } });
+    expect(screen.getByText('2 targets')).toBeTruthy();
+    cleanup();
+
+    setup({ p1: { ...state.p1, moves: [mv('Dragon Darts', 16), null, null, null] } }); // a dart for each opponent
+    expect(screen.getByText('2 targets')).toBeTruthy();
+  });
+
+  it('asks it for Expanding Force once Psychic Terrain is up', () => {
+    const p1 = { ...state.p1, moves: [mv('Expanding Force', 14), null, null, null] };
+    setup({ p1 });
+    expect(screen.queryByText('2 targets')).toBeNull();
+    cleanup();
+
+    setup({ p1, terrain: 'Psychic' });
+    expect(screen.getByText('2 targets')).toBeTruthy();
+  });
+
+  it('the line under the number names what is up on each side, as it stays up when the user leaves and comes back', () => {
+    const forced = [true, false, false, false];
+    setup({
+      p1: { ...state.p1, hpPercent: 40, stages: { ...state.p1.stages, spa: 2, spe: -1 }, isTailwind: true, movesForceCrit: forced },
+      p2: { ...state.p2, form: 'Blade', isReflect: true, faintedCount: 1, movesForceCrit: forced },
+    });
+    expect(screen.getByText(/vs/).textContent).toBe(
+      '100–120 dmg · Flutter Mane · HP 40% · SpA +2 · Spe -1 · Tailwind · Always crit vs Dragapult · Reflect · 1 fainted · Blade',
+    );
+    fireEvent.click(screen.getByText('Speed'));
+    expect(screen.getByText('You — Flutter Mane').parentElement!.textContent).toMatch(/Tailwind$/);
+    expect(screen.getByText(/^Opp — Dragapult/).parentElement!.textContent).not.toMatch(/Tailwind/);
+  });
+
+  it('shows an HP typed in points in whole percent', () => {
+    setup({ p2: { ...state.p2, hpPercent: (88 / 175) * 100 } });
+    expect((screen.getByLabelText('Defender HP percent') as HTMLInputElement).value).toBe('50');
+    expect(screen.getByText('50%')).toBeTruthy();
   });
 
   it('renders scenario rows in damage mode', () => {
@@ -158,12 +198,15 @@ describe('ArenaCalculatorLandscape', () => {
   });
 
   it('swap direction reverses the matchup line and speed-view labels', () => {
-    setup();
+    const dispatch = setup();
     // before swap: attacker Flutter Mane vs defender Dragapult
     const matchupBefore = screen.getByText(/vs/).textContent ?? '';
     expect(matchupBefore.indexOf('Flutter Mane')).toBeLessThan(matchupBefore.indexOf('Dragapult'));
 
     fireEvent.click(screen.getByLabelText('Swap direction'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_DIRECTION', payload: 'p2' });
+    cleanup();
+    setup({ dir: 'p2' });
 
     const matchupAfter = screen.getByText(/vs/).textContent ?? '';
     expect(matchupAfter.indexOf('Dragapult')).toBeLessThan(matchupAfter.indexOf('Flutter Mane'));
@@ -176,7 +219,7 @@ describe('ArenaCalculatorLandscape', () => {
   it('renders an empty state without crashing when nothing is selected', () => {
     const emptySide = side({});
     const emptyState: CalcState = {
-      weather: 'None', terrain: 'None', isSpreadTarget: false,
+      dir: 'p1', weather: 'None', terrain: 'None', isSpreadTarget: false,
       isFairyAura: false, isDarkAura: false, isAuraBreak: false, isGravity: false,
       p1: emptySide, p2: emptySide,
     } as CalcState;

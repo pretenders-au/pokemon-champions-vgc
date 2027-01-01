@@ -113,6 +113,26 @@ describe('useDamageScenarios', () => {
     expect(result.current.crit!.koChanceText).toBe('guaranteed OHKO');
   });
 
+  it('a spread move does less in every scenario while there are two targets', () => {
+    const dazzlingGleam = { nameEn: 'Dazzling Gleam', nameZh: null, typeId: 18 } as unknown as MoveData;
+    const one = { ...baseState, p1: side({ ...flutterMane, moves: [dazzlingGleam, null, null, null] }) };
+    const two = { ...one, isSpreadTarget: true };
+    const { result: atOne } = renderHook(() => useDamageScenarios(one, pokemonList, 'p1'));
+    const { result: atTwo } = renderHook(() => useDamageScenarios(two, pokemonList, 'p1'));
+    for (const key of ['crit', 'maxBulk', 'noSp'] as const) {
+      expect(atTwo.current[key]!.maxPercent / atOne.current[key]!.maxPercent).toBeCloseTo(0.75, 1);
+    }
+  });
+
+  it('a screen does not decide how many targets a spread move has', () => {
+    const dazzlingGleam = { nameEn: 'Dazzling Gleam', nameZh: null, typeId: 18 } as unknown as MoveData;
+    const one = { ...baseState, p1: side({ ...flutterMane, moves: [dazzlingGleam, null, null, null] }), p2: side({ ...dragapult, isLightScreen: true }) };
+    const { result: atOne } = renderHook(() => useDamageScenarios(one, pokemonList, 'p1'));
+    const { result: atTwo } = renderHook(() => useDamageScenarios({ ...one, isSpreadTarget: true }, pokemonList, 'p1'));
+    expect(atTwo.current.noSp!.maxPercent / atOne.current.noSp!.maxPercent).toBeCloseTo(0.75, 1);
+    expect(atTwo.current.crit!.maxPercent / atOne.current.crit!.maxPercent).toBeCloseTo(0.75, 1);
+  });
+
   it('computes scenarios against p1 as defender when dir is p2', () => {
     const s = { ...baseState, p2: dragapultWithMove };
     const { result } = renderHook(() => useDamageScenarios(s, pokemonList, 'p2'));

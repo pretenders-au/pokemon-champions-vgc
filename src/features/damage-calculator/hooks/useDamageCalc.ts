@@ -50,7 +50,7 @@ export function useDamageCalc(
       const isCrit = attacker.movesForceCrit[moveIdx];
       const hits = attacker.movesHits[moveIdx];
       const customBp = getMovePowerModifier(moveData.nameEn, { faintedCount: attacker.faintedCount });
-      const move = mapToSmogonMove(moveData.nameEn, isCrit, hits, customBp);
+      const move = mapToSmogonMove(moveData.nameEn, isCrit, hits, customBp, state.isSpreadTarget);
 
       const result = calculateSmogonDamage(attackerPokemon, defenderPokemon, move, field);
       const damageArr = Array.isArray(result.damage) ? result.damage : [result.damage || 0];
@@ -102,8 +102,8 @@ export function useDamageCalc(
     });
   };
 
-  const p1Results = useMemo(() => computeResults(state.p1, state.p2, p2MaxHp), [state.p1, state.p2, p2MaxHp, efficacyMap, state.weather, state.terrain, state.isGravity, state.isSpreadTarget, state.isFairyAura, state.isDarkAura, state.isAuraBreak]);
-  const p2Results = useMemo(() => computeResults(state.p2, state.p1, p1MaxHp), [state.p2, state.p1, p1MaxHp, efficacyMap, state.weather, state.terrain, state.isGravity, state.isSpreadTarget, state.isFairyAura, state.isDarkAura, state.isAuraBreak]);
+  const p1Results = useMemo(() => computeResults(state.p1, state.p2, p2MaxHp), [state.p1, state.p2, p2MaxHp, pokemonList, efficacyMap, state.weather, state.terrain, state.isGravity, state.isSpreadTarget, state.isFairyAura, state.isDarkAura, state.isAuraBreak]);
+  const p2Results = useMemo(() => computeResults(state.p2, state.p1, p1MaxHp), [state.p2, state.p1, p1MaxHp, pokemonList, efficacyMap, state.weather, state.terrain, state.isGravity, state.isSpreadTarget, state.isFairyAura, state.isDarkAura, state.isAuraBreak]);
 
   return { p1MaxHp, p2MaxHp, p1Results, p2Results };
 }

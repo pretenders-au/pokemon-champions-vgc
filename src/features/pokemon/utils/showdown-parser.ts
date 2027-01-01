@@ -1,7 +1,10 @@
 import { convertEvToSp, SP_TOTAL } from '@/features/pokemon/utils/sp-ev-converter';
+import { findNature } from '@/features/pokemon/utils/pokemon-natures';
 
 export interface ParsedShowdownSet {
   species: string;
+  /** All of "Nickname (Species)": this app exports "Rotom (Wash)", which reads like one. */
+  fullName?: string;
   item: string | null;
   ability: string | null;
   nature: string;
@@ -40,6 +43,7 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
 
   const parsed: ParsedShowdownSet = {
     species,
+    ...(nicknameMatch && { fullName: speciesInfo }),
     item,
     ability: null,
     nature: 'Serious',
@@ -57,6 +61,7 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
     'Spe': 'spe'
   };
 
+  let hasNature = false;
   for (let i = startIndex + 1; i < lines.length; i++) {
     const line = lines[i];
 
@@ -113,8 +118,12 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
       continue;
     }
 
-    if (line.endsWith(' Nature')) {
-      parsed.nature = line.replace(' Nature', '').trim();
+    // "Adamant Nature", but also "Nature: Adamant", "固執 性格" and "性格：固執". A note may end in "nature" too,
+    // so once there is one, only a line that names a nature counts.
+    const nature = line.match(/^(?:nature|性格)\s*[:：]\s*(.+)$/i) ?? line.match(/^(.+?)\s*(?:\(.+\)\s*)?(?:nature|性格)$/i);
+    if (nature) {
+      if (!hasNature || findNature(nature[1])) parsed.nature = nature[1].trim();
+      hasNature = true;
       continue;
     }
 
@@ -131,8 +140,8 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
 };
 
 export const parseShowdownTeam = (exportText: string): ParsedShowdownSet[] => {
-  // Split by one or more empty lines
-  const blocks = exportText.split(/\n\s*\n/);
+  // Split by one or more empty lines, without the titles of a Showdown backup: "=== [format] name ==="
+  const blocks = exportText.replace(/^===.*=== *$/gm, '').split(/\n\s*\n/);
   const sets: ParsedShowdownSet[] = [];
   
   for (const block of blocks) {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import Database from 'better-sqlite3';
 import { resolveSetWith, resolveSet, resolveSets, toConfig, type Dex, type AbilityRow } from './showdown-import';
-import type { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
+import { parseShowdownSet, type ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 
@@ -77,6 +78,14 @@ describe('resolveSetWith — success', () => {
     expect(corrections.length).toBeGreaterThan(0);
   });
 
+  it('resolves a Chinese nature and reports what it became', () => {
+    const zh = set({ nature: '固執' });
+    const { resolved, corrections, errors } = resolve(zh);
+    expect(errors).toEqual([]);
+    expect(corrections).toEqual(['Nature: 固執 ➔ Adamant']);
+    expect(toConfig(zh, resolved!).nature).toBe('Adamant (+ATK, -SPA)');
+  });
+
   it('resolves Showdown form suffixes against the dex parenthesised names', () => {
     // normalize() strips hyphens and parens, so these are an exact match, not a fuzzy one.
     const list = [{ ...pokemonList[0], id: 892, identifier: 'urshifu-rapid-strike', nameEn: 'Urshifu (Rapid Strike)' }] as PokemonBaseStats[];
@@ -100,6 +109,29 @@ describe('resolveSetWith — success', () => {
     expect(corrections).toContain('Pokémon: Meowstic-F ➔ Meowstic (Female)');
     // and Showdown's bare name is the male (default) form
     expect(resolveSetWith(set({ species: 'Meowstic' }), list, moveList, null).resolved?.pokemon.id).toBe(678);
+  });
+});
+
+describe('resolveSetWith — every legal Pokémon', () => {
+  const legal = new Database('vgc_pokemon.db', { readonly: true }).prepare(
+    'SELECT DISTINCT p.id, p.identifier, p.name_en AS nameEn, p.name_zh AS nameZh FROM pokemon p JOIN format_pokemon f ON f.pokemon_id = p.id'
+  ).all() as PokemonBaseStats[];
+  const read = (firstLine: string) => resolveSetWith(parseShowdownSet(firstLine)!, legal, moveList, null).resolved?.pokemon.nameEn;
+
+  it('is read back from its own export', () => {
+    expect(legal.filter((p) => read(`${p.nameEn} @ Sitrus Berry`) !== p.nameEn).map((p) => p.nameEn)).toEqual([]);
+  });
+
+  it('has a default form that answers to the name of the species, in both languages', () => {
+    const defaults = legal.filter((p) => p.id < 10000);
+    for (const name of ['nameEn', 'nameZh'] as const) {
+      expect(defaults.filter((p) => read(p[name]!.split(' (')[0]) !== p.nameEn).map((p) => p[name])).toEqual([]);
+    }
+  });
+
+  it('can have a nickname, also one that makes it look like another', () => {
+    expect(read('Wash (Rotom) @ Leftovers')).toBe('Rotom');
+    expect(read('Mega (Gengar) (M) @ Gengarite')).toBe('Gengar');
   });
 });
 
@@ -136,11 +168,26 @@ describe('resolveSetWith — failure policy', () => {
     expect(resolved?.activeAbility).toBe('Sand Veil'); // first slot
   });
 
-  it('is non-fatal for an unknown item: still resolves, leaves the raw value', () => {
+  it('gives a Mega its only ability when the set names the one it has before it evolves, and says so', () => {
+    const only = { nameEn: 'Sand Force', nameZh: '沙之力' };
+    const { resolved, corrections, errors } = resolve(set({ ability: 'Sand Veil' }), [only, only]); // the dex lists some twice
+    expect(errors).toEqual([]);
+    expect(resolved?.activeAbility).toBe('Sand Force');
+    expect(corrections).toContain('Ability: Sand Veil ➔ Sand Force');
+  });
+
+  it('is non-fatal for an unknown item: still resolves, leaves the item empty', () => {
     const { resolved, errors } = resolve(set({ item: 'Nonsense Item' }));
     expect(resolved).not.toBeNull();
     expect(errors).toEqual([{ kind: 'item', value: 'Nonsense Item' }]);
-    expect(resolved?.item).toBe('Nonsense Item');
+    expect(resolved?.item).toBeNull();
+  });
+
+  it('is non-fatal for an unknown nature: still resolves, reports, uses the neutral one', () => {
+    const typo = set({ nature: 'Adament' });
+    const { resolved, errors } = resolve(typo);
+    expect(errors).toEqual([{ kind: 'nature', value: 'Adament' }]);
+    expect(toConfig(typo, resolved!).nature).toBe('Hardy');
   });
 
   it('is non-fatal for an unknown move: still resolves, leaves that slot null', () => {

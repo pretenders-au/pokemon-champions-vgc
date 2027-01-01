@@ -41,14 +41,28 @@ describe('build-ux reducer actions', () => {
     expect(next.loadedFromScan).toBe(true);
   });
 
-  it('RESET_BUILD clears SP/nature/item and the flag', () => {
-    const dirty = { ...initialSide, spHp: 32, spDef: 32, nature: 'Bold (+DEF, -ATK)', item: 'Leftovers', loadedFromScan: true };
+  it('RESET_BUILD clears SP/nature/ability/item, and what is set after it is still saved', () => {
+    const dirty = { ...initialSide, spHp: 32, spDef: 32, nature: 'Bold (+DEF, -ATK)', abilities: ['Blaze', 'Intimidate'], activeAbility: 'Intimidate', item: 'Leftovers', loadedFromScan: true };
     const next = sideReducer(dirty, { type: 'RESET_BUILD', payload: { side: 'p2' } });
     expect(next.spHp).toBe(0);
     expect(next.spDef).toBe(0);
     expect(next.nature).toBe('Hardy');
+    expect(next.activeAbility).toBe('Blaze');
     expect(next.item).toBeNull();
-    expect(next.loadedFromScan).toBe(false);
+    expect(next.loadedFromScan).toBe(true);
+  });
+
+  it('a Mega that goes back has the ability it had before, unless the build was reset', () => {
+    const swap = (from: typeof initialSide, id: number, abilities: string[]) => sideReducer(
+      sideReducer(from, { type: 'SWAP_FORM', payload: { side: 'p2', pokemon: { id } as never } }),
+      { type: 'SET_ABILITIES', payload: { side: 'p2', abilities } });
+    const dragonite = { ...initialSide, selectedId: 149, abilities: ['Inner Focus', 'Multiscale'], activeAbility: 'Multiscale' };
+    const mega = swap(dragonite, 10281, ['Tough Claws']);
+    expect(mega.activeAbility).toBe('Tough Claws');
+    expect(swap(mega, 149, dragonite.abilities).activeAbility).toBe('Multiscale');
+
+    const reset = sideReducer(mega, { type: 'RESET_BUILD', payload: { side: 'p2' } });
+    expect(swap(reset, 149, dragonite.abilities).activeAbility).toBe('Inner Focus');
   });
 
   it('TOGGLE_NATURE pairs a boost with the dump stat instead of leaving it half-set', () => {

@@ -185,12 +185,16 @@ interface ResultsPanelProps {
 
   p1HpPercent: number;
   p2HpPercent: number;
+
+  /** What is set on a side: its controls are far below. */
+  p1Effects: string[];
+  p2Effects: string[];
 }
 
 const ResultsPanel: React.FC<ResultsPanelProps> = ({
   p1Results, p1ActiveIndex, onSelectP1Active, p2MaxHp,
   p2Results, p2ActiveIndex, onSelectP2Active, p1MaxHp,
-  p1HpPercent, p2HpPercent
+  p1HpPercent, p2HpPercent, p1Effects, p2Effects
 }) => {
   const p1Impact = p2Results[p2ActiveIndex];
   const p2Impact = p1Results[p1ActiveIndex];
@@ -212,7 +216,7 @@ const ResultsPanel: React.FC<ResultsPanelProps> = ({
         </div>
 
         <MoveResultColumn
-          label="Pokémon 1 Status"
+          label={['Pokémon 1 Status', ...p1Effects].join(' · ')}
           moveResults={p1Results}
           moveActiveIndex={p1ActiveIndex}
           onSelectActive={onSelectP1Active}
@@ -223,7 +227,7 @@ const ResultsPanel: React.FC<ResultsPanelProps> = ({
         />
 
         <MoveResultColumn
-          label="Pokémon 2 Status"
+          label={['Pokémon 2 Status', ...p2Effects].join(' · ')}
           moveResults={p2Results}
           moveActiveIndex={p2ActiveIndex}
           onSelectActive={onSelectP2Active}

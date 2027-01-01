@@ -38,11 +38,13 @@ species, ability, item and up to four moves, plus the **Nature** pair.
 
 It reports two things alongside the result:
 
-- **Corrections** — a lookup succeeded, but not exactly. `"Landorus" ➔ "Landorus (Therian)"`.
-  Surfaced to the user as a toast so they can see what the app assumed.
+- **Corrections** — a lookup succeeded, but not exactly. `"Palafin" ➔ "Palafin (Zero)"`.
+  Surfaced to the user as a toast so they can see what the app assumed. The paste screen, whose
+  preview shows the rest, names only the Pokémon.
 - **Errors** — a lookup failed. An unrecognised **species** is fatal for that set (no config
   can be built). An unrecognised ability, item or move is not: the config is still built with
-  that field left empty, and the failure is reported.
+  that field left empty, and the failure is reported. An unrecognised nature becomes the neutral
+  one, reported the same way.
 
 Set resolution never decides how to present either list, and never aborts a batch. Whether a
 failure aborts an import is the caller's policy — single-set callers abort, team imports keep
@@ -94,8 +96,9 @@ return to neutral". `nature-wheel.test.ts` asserts the two agree for every natur
 you add a third surface, put it through the same pair.
 
 Three seams need the name in other shapes: `bareNature` strips the display decoration for
-`@smogon/calc`, `getNatureStats` recovers the pair for arrows and highlights, and
-`natureArrows` renders the compact `↑C ↓A` card form.
+`@smogon/calc` (and turns a pasted Chinese name, `固執`, into the English one), `getNatureStats`
+recovers the pair for arrows and highlights, and `natureArrows` renders the compact `↑C ↓A`
+card form.
 
 Note the stored name carries its own decoration — `"Adamant (+ATK, -SPA)"` — so it doubles as
 the display string. Localising that text would change stored data.
@@ -119,9 +122,18 @@ through `SP_TOTAL` / `capSpToBudget` / `isOverSpBudget` in `sp-ev-converter.ts`.
 
 Up to six **Pokémon configs**, named and persisted. See `openspec/specs/team-management`.
 
+Kept in `localStorage`, which the app, the Android floating window and every browser tab share
+while each runs as a page of its own. So a write starts from what is stored now, never from what
+the page read earlier, and an open page follows the others' writes (`useStorageChange`). Only the
+add/edit screen replaces a whole team with what it shows, and it asks first when another window
+has changed that team. The builds the calculator saves per opponent live by the same rule.
+
 ### Team member
 
-One **Pokémon config** in the context of a **Team**, carrying its slot order.
+One **Pokémon config** in the context of a **Team**, carrying its slot order. It keeps its id
+for as long as it is in the team as the same species and form, so an editor left open in one
+window still finds its Pokémon after another window saved the team, and asks before it replaces
+what was changed there.
 
 ## Scan
 
@@ -145,6 +157,13 @@ four states and gets the roster rules wrong.
 
 The opponent species confirmed for the current battle. Once locked it masks later scans and
 narrows the calculator's defender choices.
+
+Confirming one is what starts a new battle, so the calculator then drops the last battle's
+conditions — field, screens, HP, stat stages, forced crits, the Blade form, and which side's
+damage the phone layouts show — and keeps both builds. The same six again counts: a best-of-three
+meets them three times. `readBattleId` tells one battle from the next. Until then they stay:
+what is up on the field or on a side outlives a change of Pokémon, and the whole matchup outlives
+a change of page or layout and the floating window being closed.
 
 Three screens confirm one — the overlay bubble popup, the Scan-opponent page and the
 calculator's scan modal — and all three share one model, `features/scan/roster.ts`. They must:

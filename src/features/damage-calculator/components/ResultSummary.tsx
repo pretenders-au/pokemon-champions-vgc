@@ -1,6 +1,8 @@
 import React from 'react';
 import ResultsPanel, { DamageResult } from '@/components/organisms/ResultsPanel';
 import { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
+import { sideEffectsOn } from './mobile/ArenaAdvancedSheet';
+import { fieldEffectsOn } from './mobile/ArenaFieldConditions';
 
 interface Props {
   state: CalcState;
@@ -31,6 +33,8 @@ export const ResultSummary: React.FC<Props> = ({
       p1MaxHp={p1MaxHp}
       p1HpPercent={state.p1.hpPercent}
       p2HpPercent={state.p2.hpPercent}
+      p1Effects={[...sideEffectsOn(state.p1, true), ...fieldEffectsOn(state)]}
+      p2Effects={[...sideEffectsOn(state.p2, true), ...fieldEffectsOn(state)]}
     />
   );
 };

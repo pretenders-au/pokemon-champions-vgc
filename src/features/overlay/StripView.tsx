@@ -21,8 +21,9 @@ const StripView: React.FC<StripViewProps> = ({ roster, byId, activeId, onPick })
           key={id}
           aria-label={`Set ${name} as defender`}
           aria-pressed={active}
+          disabled={byId.size > 0 && !byId.has(id)} // not in this regulation: the calculator could not load it
           onClick={() => onPick(id)}
-          className={`relative rounded-lg p-0.5 border-2 transition-transform ${
+          className={`relative rounded-lg p-0.5 border-2 transition-transform disabled:opacity-40 ${
             active ? 'border-blue-400 bg-blue-500/20 -translate-y-1' : 'border-rose-500/50 bg-slate-900/90'
           }`}
         >

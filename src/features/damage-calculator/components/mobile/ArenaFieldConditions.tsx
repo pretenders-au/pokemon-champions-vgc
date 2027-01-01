@@ -10,6 +10,15 @@ const AURAS: { label: string; key: 'isFairyAura' | 'isDarkAura' | 'isAuraBreak' 
   { label: 'Aura break', key: 'isAuraBreak' },
 ];
 
+/** What is set on the field for both sides, to show beside the damage. */
+export const fieldEffectsOn = (s: CalcState): string[] => [
+  ...(s.isSpreadTarget ? [] : ['1 target']),
+  ...(s.weather === 'None' ? [] : [s.weather]),
+  ...(s.terrain === 'None' ? [] : [`${s.terrain} terrain`]),
+  ...AURAS.filter(({ key }) => s[key]).map(({ label }) => label),
+  ...(s.isGravity ? ['Gravity'] : []),
+];
+
 /** ArenaFieldConditions — field/global toggles as DS chip groups + a Gravity switch. */
 export function ArenaFieldConditions({ state, dispatch }: { state: CalcState; dispatch: React.Dispatch<CalcAction> }) {
   const [open, setOpen] = useState(true);
@@ -37,9 +46,9 @@ export function ArenaFieldConditions({ state, dispatch }: { state: CalcState; di
               <Chip key={t} active={state.terrain === t} onClick={() => dispatch({ type: 'SET_TERRAIN', payload: t })}>{t}</Chip>
             ))}
           </ChipGroup>
-          <ChipGroup label="Target">
-            <Chip active={!state.isSpreadTarget} onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: false })}>Single</Chip>
-            <Chip active={state.isSpreadTarget} onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: true })}>Spread</Chip>
+          <ChipGroup label="Spread moves">
+            <Chip active={!state.isSpreadTarget} onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: false })}>1 target</Chip>
+            <Chip active={state.isSpreadTarget} onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: true })}>2 targets</Chip>
           </ChipGroup>
           <ChipGroup label="Auras">
             {AURAS.map((a) => (

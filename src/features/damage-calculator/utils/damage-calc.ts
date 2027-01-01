@@ -12,6 +12,9 @@ export const calculateHP = (base: number, sp: number): number => {
   return championsHP(base, sp);
 };
 
+/** HP left, from the percentage it is kept as: 9 of 175 comes back as 8.999…, which is not 8. */
+export const remainingHP = (maxHp: number, percent: number): number => Math.floor(maxHp * (percent / 100) + 1e-9);
+
 export const calculateStat = (
   base: number, 
   sp: number, 
@@ -161,7 +164,7 @@ export const mapToSmogonPokemon = (
     hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0,
   };
 
-  const currentHp = Math.floor(calculateHP(stateSide.baseHp, stateSide.spHp) * (stateSide.hpPercent / 100));
+  const currentHp = remainingHP(calculateHP(stateSide.baseHp, stateSide.spHp), stateSide.hpPercent);
 
   const boosts = {
     atk: stateSide.stages.atk || 0,
@@ -192,6 +195,7 @@ export const mapToSmogonPokemon = (
     ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
     boosts,
     curHP: currentHp,
+    alliesFainted: stateSide.faintedCount,
     overrides: {
       types: types as any,
       weightkg: 100,
@@ -242,9 +246,14 @@ export const mapToSmogonField = (
     'None': ''
   };
 
+  // Battles are always doubles, so a screen takes off a third, not half. 'Singles' is passed only to
+  // stop the engine making Expanding Force a spread move in Psychic Terrain when one target is left,
+  // which mapToSmogonMove cannot do. Behind a screen that one move therefore still reads 25% low.
+  const hasScreen = defenderSide.isReflect || defenderSide.isLightScreen || defenderSide.isAuroraVeil;
+
   return new Field({
     weather: weatherMap[weather] as any,
-    gameType: isSpreadTarget ? 'Doubles' : 'Singles',
+    gameType: isSpreadTarget || hasScreen ? 'Doubles' : 'Singles',
     isFairyAura,
     isDarkAura,
     isAuraBreak,
@@ -284,15 +293,26 @@ export const championsMoveOverrides = (moveName: string): { basePower?: number; 
   return out;
 };
 
+/** Whether the move hits both opponents, so that each takes less damage while two are left. */
+export const isSpreadMove = (moveName: string, terrain: string): boolean => {
+  if (moveName === 'Expanding Force') return terrain === 'Psychic';
+  if (moveName === 'Dragon Darts') return true; // one dart each
+  const target = Generations.get(9).moves.get(toID(moveName))?.target;
+  return target === 'allAdjacent' || target === 'allAdjacentFoes';
+};
+
 export const mapToSmogonMove = (
   moveName: string,
   isCrit: boolean = false,
   hits?: number,
-  customBp?: number
+  customBp?: number,
+  isSpreadTarget: boolean = true
 ): Move => {
   const gen = Generations.get(9);
-  const overrides: { basePower?: number; type?: string } = championsMoveOverrides(moveName);
+  const overrides: { basePower?: number; type?: string; target?: string; multihit?: number } = championsMoveOverrides(moveName);
   if (customBp !== undefined) overrides.basePower = customBp; // an explicit BP (Last Respects, …) wins
+  if (!isSpreadTarget) overrides.target = 'normal'; // one target left: full power
+  else if (moveName === 'Dragon Darts') overrides.multihit = 1; // the other dart hits the other opponent
   const options: any = { isCrit, hits };
   if (Object.keys(overrides).length > 0) options.overrides = overrides;
   return new Move(gen, moveName, options);

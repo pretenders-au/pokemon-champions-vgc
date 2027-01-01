@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect } from 'react';
-import { teamRepository, TeamWithMembers } from '@/db/repositories/team.repo';
+import { getDb } from '@/db';
+import { teamRepository, TEAMS_KEY, TeamMember, TeamWithMembers } from '@/db/repositories/team.repo';
 import { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
+import { useStorageChange } from '@/hooks/useStorageChange';
 
 export type { Team, TeamMember, TeamWithMembers } from '@/db/repositories/team.repo';
 
@@ -11,7 +13,8 @@ export const useTeams = () => {
 
   const fetchTeams = useCallback(async () => {
     try {
-      setLoading(true);
+      // Every screen with teams names its Pokémon and reads pastes from the dex, so loading lasts until that is there.
+      await getDb();
       const teamsWithMembers = await teamRepository.getAllTeams();
       setAllTeams(teamsWithMembers);
       setError(null);
@@ -34,10 +37,13 @@ export const useTeams = () => {
     }
   }, [fetchTeams]);
 
-  const updateTeam = useCallback(async (teamId: string, name: string, members: PokemonConfig[]) => {
+  /** Says whether it was saved. */
+  const updateTeam = useCallback(async (...change: Parameters<typeof teamRepository.updateTeam>): Promise<boolean> => {
     try {
-      await teamRepository.updateTeam(teamId, name, members);
+      const saved = await teamRepository.updateTeam(...change);
+      if (!saved) alert('This team already has six Pokémon.');
       await fetchTeams();
+      return saved;
     } catch (err) {
       console.error("Failed to update team:", err);
       throw err;
@@ -63,40 +69,31 @@ export const useTeams = () => {
     }
   }, []);
 
+  /**
+   * Puts an edited Pokémon back into its team as that is stored now, and says whether it did. Another
+   * window may have overtaken the editor: a Pokémon changed there is replaced only if the user says so,
+   * one taken out comes back, and so does a deleted team.
+   */
+  const saveMember = useCallback(async (team: TeamWithMembers, opened: TeamMember | null, config: PokemonConfig): Promise<boolean> => {
+    const find = (members: TeamMember[]) => opened && (members.find((m) => m.id === opened.id)
+      ?? members.find((m) => m.configuration.selectedId === opened.configuration.selectedId)); // taken out and put back: it has a new id
+    const theirs = find(((await getTeam(team.id)) ?? team).members);
+    if (theirs && JSON.stringify(theirs.configuration) !== JSON.stringify(opened?.configuration)
+      && !window.confirm('This Pokémon was changed in another window. Replace it with what is shown here?')) return false;
+
+    return updateTeam(team.id, ({ name, members } = team) => { // the other window may have saved more while this one asked
+      const same = find(members);
+      const configs = members.map((m) => (m === same ? config : m.configuration));
+      return { name, members: same ? configs : [...configs, config] };
+    });
+  }, [getTeam, updateTeam]);
+
   useEffect(() => {
     fetchTeams();
   }, [fetchTeams]);
 
-  // Try to save to localStorage to persist across sessions since sql.js is in-memory
-  useEffect(() => {
-    if (!loading && allTeams.length > 0) {
-      localStorage.setItem('vgc_teams', JSON.stringify(allTeams));
-    }
-  }, [allTeams, loading]);
-
-  // Optional: Restore from localStorage if DB is empty
-  useEffect(() => {
-    const restoreFromStorage = async () => {
-      if (!loading && allTeams.length === 0) {
-        const stored = localStorage.getItem('vgc_teams');
-        if (stored) {
-          try {
-            const parsed = JSON.parse(stored) as TeamWithMembers[];
-            // Restore missing teams to DB
-            for (const team of parsed) {
-              await teamRepository.restoreTeam(team);
-            }
-            if (parsed.length > 0) {
-              fetchTeams();
-            }
-          } catch (e) {
-            console.error('Failed to restore teams from localStorage', e);
-          }
-        }
-      }
-    };
-    restoreFromStorage();
-  }, [loading, allTeams.length, fetchTeams]);
+  // The floating window and other tabs save to the same list.
+  useStorageChange(TEAMS_KEY, fetchTeams);
 
   return {
     teams: allTeams,
@@ -107,5 +104,6 @@ export const useTeams = () => {
     updateTeam,
     deleteTeam,
     getTeam,
+    saveMember,
   };
 };

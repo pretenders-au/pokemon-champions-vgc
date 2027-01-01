@@ -12,10 +12,10 @@ export interface ArenaTeamsLandscapeProps {
   loading: boolean;
   error: string | null;
   onNew: () => void;          // open the full-screen "new team" import view
-  onEdit: (id: string) => void; // open the 3b import page in edit mode
+  onEdit: (team: TeamWithMembers) => void; // open the 3b import page in edit mode
   onDelete: (id: string, name: string) => void;
   onExport: (team: TeamWithMembers) => void;
-  onReviewMon: (teamId: string, memberId: string) => void; // open the 3c Review & save screen
+  onReviewMon: (team: TeamWithMembers, member: TeamWithMembers['members'][number]) => void; // open the 3c Review & save screen
   focusId?: string | null;    // team to select after a create
 }
 
@@ -146,7 +146,7 @@ export const ArenaTeamsLandscape: React.FC<ArenaTeamsLandscapeProps> = ({
                   <Badge tone={teamCompleteness(selected.members).complete ? 'safe' : 'accent'}>{selected.members.length}/6</Badge>
                   <span style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 700, color: 'var(--ink-1)', letterSpacing: 'var(--ls-tight)', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selected.name}</span>
                   <span style={{ flex: 1 }} />
-                  <button onClick={() => onEdit(selected.id)} aria-label="Edit team" style={{ width: 34, height: 34, flex: 'none', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}>
+                  <button onClick={() => onEdit(selected)} aria-label="Edit team" style={{ width: 34, height: 34, flex: 'none', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}>
                     <Icon name="pencil" size={15} color="var(--ink-2)" />
                   </button>
                   <button onClick={() => onDelete(selected.id, selected.name)} aria-label="Delete team" style={{ width: 34, height: 34, flex: 'none', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', background: 'var(--danger-soft)', border: '1px solid var(--danger-line)', color: 'var(--danger)', cursor: 'pointer' }}>
@@ -172,7 +172,7 @@ export const ArenaTeamsLandscape: React.FC<ArenaTeamsLandscapeProps> = ({
                     const natureStr = natureArrows(c.nature);
                     const spStr = SP_FIELDS.filter(([k]) => (c[k] as number) > 0).map(([k, l]) => `${l} ${c[k]}`).join('  ·  ');
                     return (
-                      <div key={i} onClick={() => onReviewMon(selected.id, m.id)} title="Review & edit" style={{ padding: '11px 12px', borderRadius: 'var(--r-md)', background: 'var(--surface-card)', border: '1px solid var(--line-1)', cursor: 'pointer' }}>
+                      <div key={i} onClick={() => onReviewMon(selected, m)} title="Review & edit" style={{ padding: '11px 12px', borderRadius: 'var(--r-md)', background: 'var(--surface-card)', border: '1px solid var(--line-1)', cursor: 'pointer' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <div style={{ width: 40, height: 40, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', borderRadius: 8, overflow: 'hidden' }}>
                             <Sprite dex={c.selectedId} size={36} />

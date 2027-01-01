@@ -9,7 +9,7 @@ import BuildPresets from '@/features/damage-calculator/components/BuildPresets';
 import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
 import { useSideEditor } from '@/features/damage-calculator/hooks/useSideEditor';
-import { calculateHP } from '@/features/damage-calculator/utils/damage-calc';
+import { calculateHP, remainingHP } from '@/features/damage-calculator/utils/damage-calc';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 
 interface SidePanelProps {
@@ -56,7 +56,7 @@ const SidePanel: React.FC<SidePanelProps> = ({
   const onFaintedCountChange = (val: number) => dispatch({ type: 'SET_FAINTED_COUNT', payload: { side, val } });
 
   const maxHp = calculateHP(stats.baseHp, stats.spHp);
-  const currentHp = Math.floor(maxHp * (hpPercent / 100));
+  const currentHp = remainingHP(maxHp, hpPercent);
 
   const renderMoveActions = (move: MoveData | null, idx: number) => (
     <>

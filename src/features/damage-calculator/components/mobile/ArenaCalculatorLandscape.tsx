@@ -7,6 +7,7 @@ import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import { useCalculatorActions } from '@/features/damage-calculator/hooks/useCalculatorActions';
 import { useDamageScenarios, ScenarioRange } from '@/features/damage-calculator/hooks/useDamageScenarios';
 import { buildSpeedCompare, speedFormula } from '@/features/damage-calculator/utils/speed';
+import { isSpreadMove } from '@/features/damage-calculator/utils/damage-calc';
 import { megaCycleTarget } from '@/features/damage-calculator/utils/mega';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { natureForStatWheel, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
@@ -14,7 +15,7 @@ import { Sprite, KOVerdict, koVerdictFromText, Icon, TypeBadge, WheelPicker, SP_
 import type { KoTone } from '@/design-system/arena';
 import { ArenaPickerSheet, CorePickerField } from './ArenaPickerSheet';
 import { ArenaMovePickerSheet } from './ArenaMovePickerSheet';
-import { ArenaAdvancedSheet } from './ArenaAdvancedSheet';
+import { ArenaAdvancedSheet, sideEffectsOn } from './ArenaAdvancedSheet';
 import { ArenaBattlefieldRow } from './ArenaBattlefieldRow';
 import { ArenaSpeedCompareView } from './ArenaSpeedCompareView';
 import { computeStatRows } from './ArenaStatCard';
@@ -173,7 +174,7 @@ export function ArenaCalculatorLandscape({
   defenderExtra?: React.ReactNode;
   attackerExtra?: React.ReactNode;
 }) {
-  const [dir, setDir] = useState<Side>('p1');
+  const { dir } = state;
   const [view, setView] = useState<'damage' | 'speed'>('damage');
   const [picker, setPicker] = useState<{ side: Side; field: CorePickerField } | null>(null);
   const [movePickerSide, setMovePickerSide] = useState<Side | null>(null);
@@ -197,6 +198,8 @@ export function ArenaCalculatorLandscape({
   const dmg = r ? `${r.minDamage}–${r.maxDamage} dmg` : 'Pick a move';
   const activeMove = atk.moves[atk.activeMoveIndex] as MoveData | null;
   const activeMoveType = activeMove ? REVERSE_TYPE_IDS[r?.moveType ?? activeMove.typeId] : null;
+  // The move list shows every move's damage, so the target switch has to stay while any of them depends on it.
+  const hasSpreadMove = [...state.p1.moves, ...state.p2.moves].some((m) => m && isSpreadMove(m.nameEn, state.terrain));
 
   const speed = buildSpeedCompare(
     {
@@ -248,7 +251,7 @@ export function ArenaCalculatorLandscape({
     background: 'var(--surface-sticky)', padding: '8px 10px',
     display: 'flex', flexDirection: 'column', gap: 6,
   };
-  const hpP = state.p2.hpPercent;
+  const hpP = Math.round(state.p2.hpPercent);
 
   return (
     <div style={{ display: 'flex', height: '100%', minWidth: 0, fontFamily: 'var(--font-ui)', color: 'var(--text-body)' }}>
@@ -322,7 +325,7 @@ export function ArenaCalculatorLandscape({
             })}
           </div>
           <button
-            onClick={() => setDir((d) => (d === 'p1' ? 'p2' : 'p1'))}
+            onClick={() => dispatch({ type: 'SET_DIRECTION', payload: defDir })}
             aria-label="Swap direction"
             title="Swap sides"
             style={{ width: 26, height: 26, flex: 'none', borderRadius: 8, display: 'grid', placeItems: 'center', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}
@@ -333,29 +336,30 @@ export function ArenaCalculatorLandscape({
 
         {view === 'damage' ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
               {activeMoveType && <TypeBadge type={activeMoveType} size="sm" />}
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ flex: '1 1 50px', fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {r?.moveName ?? activeMove?.nameEn ?? 'No move'}
               </span>
-              <span style={{ flex: 1 }} />
-              <div style={{ display: 'flex', flex: 'none', border: '1px solid var(--line-1)', borderRadius: 999, overflow: 'hidden', background: 'var(--surface-inset)' }}>
-                {([['Single', false], ['Spread', true]] as const).map(([label, spread]) => {
-                  const on = state.isSpreadTarget === spread;
-                  return (
-                    <button key={label} type="button" onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: spread })}
-                      style={{ padding: '2px 9px', cursor: 'pointer', border: 'none', fontFamily: 'var(--font-ui)', fontSize: 9.5, fontWeight: 700, lineHeight: 1.7, whiteSpace: 'nowrap', background: on ? 'var(--accent-soft)' : 'transparent', color: on ? 'var(--accent)' : 'var(--ink-3)' }}>
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              {hasSpreadMove && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', border: '1px solid var(--line-1)', borderRadius: 999, overflow: 'hidden', background: 'var(--surface-inset)' }}>
+                  {([['1 target', false], ['2 targets', true]] as const).map(([label, spread]) => {
+                    const on = state.isSpreadTarget === spread;
+                    return (
+                      <button key={label} type="button" onClick={() => dispatch({ type: 'SET_SPREAD_TARGET', payload: spread })}
+                        style={{ padding: '2px 9px', cursor: 'pointer', border: 'none', fontFamily: 'var(--font-ui)', fontSize: 9.5, fontWeight: 700, lineHeight: 1.7, whiteSpace: 'nowrap', background: on ? 'var(--accent-soft)' : 'transparent', color: on ? 'var(--accent)' : 'var(--ink-3)' }}>
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 27, fontWeight: 700, color: 'var(--ink-1)', letterSpacing: 'var(--ls-readout)', lineHeight: 1 }}>{pct}</div>
               <div style={{ fontSize: 10, color: 'var(--ink-3)', fontWeight: 600, marginTop: 3 }}>
-                <span>{dmg}</span> · <span style={{ color: 'var(--ink-1)' }}>{nameOf(state[dir].selectedId)}</span> vs <span style={{ color: 'var(--ink-1)' }}>{nameOf(state[defDir].selectedId)}</span>
+                <span>{dmg}</span> · <span style={{ color: 'var(--ink-1)' }}>{[nameOf(atk.selectedId), ...sideEffectsOn(atk, true)].join(' · ')}</span> vs <span style={{ color: 'var(--ink-1)' }}>{[nameOf(state[defDir].selectedId), ...sideEffectsOn(state[defDir], false)].join(' · ')}</span>
               </div>
             </div>
 
@@ -395,6 +399,8 @@ export function ArenaCalculatorLandscape({
             onYouSpeSp={(i) => dispatch({ type: 'SET_SP', payload: { side: dir, key: 'spSpe', val: i } })}
             formula={speedFormula(state[dir])}
             trickRoom={state.isTrickRoom}
+            youTailwind={state[dir].isTailwind}
+            oppTailwind={state[defDir].isTailwind}
           />
         )}
       </div>

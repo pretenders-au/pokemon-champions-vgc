@@ -66,7 +66,7 @@ export function useCalculatorActions(
     const result = await resolveSet(set, appDex(pokemonList, moveList));
 
     // Loading one side aborts on the first failure, in the order set resolution
-    // reports them: species, ability, item, then moves.
+    // reports them: species, ability, item, nature, then moves.
     if (!result.ok || result.errors.length > 0) {
       const { kind, value } = result.errors[0];
       alert(`Could not find ${KIND_LABEL[kind]} matching "${value}"`);

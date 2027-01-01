@@ -49,6 +49,35 @@ const NATURE_STATS_MAP: Record<string, { boosted: string; hindered: string }> = 
   Naive: { boosted: "SPE", hindered: "SPD" },
 };
 
+/** The games' Chinese names, in Traditional and Simplified characters. */
+const CHINESE_NAMES = new Map(Object.entries({
+  '勤奮': 'Hardy', '勤奋': 'Hardy',
+  '怕寂寞': 'Lonely',
+  '固執': 'Adamant', '固执': 'Adamant',
+  '頑皮': 'Naughty', '顽皮': 'Naughty',
+  '勇敢': 'Brave',
+  '大膽': 'Bold', '大胆': 'Bold',
+  '坦率': 'Docile',
+  '淘氣': 'Impish', '淘气': 'Impish',
+  '樂天': 'Lax', '乐天': 'Lax',
+  '悠閒': 'Relaxed', '悠闲': 'Relaxed',
+  '內斂': 'Modest', '内敛': 'Modest',
+  '慢吞吞': 'Mild',
+  '害羞': 'Bashful',
+  '馬虎': 'Rash', '马虎': 'Rash',
+  '冷靜': 'Quiet', '冷静': 'Quiet',
+  '溫和': 'Calm', '温和': 'Calm',
+  '溫順': 'Gentle', '温顺': 'Gentle',
+  '慎重': 'Careful',
+  '浮躁': 'Quirky',
+  '自大': 'Sassy',
+  '膽小': 'Timid', '胆小': 'Timid',
+  '急躁': 'Hasty',
+  '爽朗': 'Jolly',
+  '天真': 'Naive',
+  '認真': 'Serious', '认真': 'Serious',
+}));
+
 /** The neutral nature. Five names are neutral; this is the one we produce. */
 export const NEUTRAL_NATURE = 'Hardy';
 
@@ -58,9 +87,12 @@ const BY_BARE_NAME = new Map(
 
 /**
  * The bare name, as @smogon/calc and Showdown spell it — `NATURES` carries a decorated
- * display form ("Adamant (+ATK, -SPA)").
+ * display form ("Adamant (+ATK, -SPA)"), and a pasted set may use the Chinese name.
  */
-export const bareNature = (nature: string): string => nature.split(' (')[0].trim();
+export const bareNature = (nature: string): string => {
+  const bare = nature.split(' (')[0].trim();
+  return CHINESE_NAMES.get(bare) ?? bare;
+};
 
 /** The stat conventionally dumped when tuning `stat` — Atk, or SpA when tuning Atk. */
 const dumpStatFor = (stat: string): string => (stat === 'atk' ? 'spa' : 'atk');
@@ -147,8 +179,12 @@ export const natureArrows = (nature: string): string => {
   return `↑${STAT_SHORT[up] ?? up} ↓${STAT_SHORT[down] ?? down}`;
 };
 
+/** The `NATURES` entry for an English or Chinese name, or null when it isn't a nature. */
+export const findNature = (name: string): string | null =>
+  NATURES.find((n) => bareNature(n).toLowerCase() === bareNature(name).toLowerCase()) ?? null;
+
+/** Anything that isn't a real nature becomes the neutral one: @smogon/calc throws on a name it doesn't know. */
 export const getFormattedNature = (nature: string): string => {
   if (!nature) return NEUTRAL_NATURE;
-  const base = bareNature(nature);
-  return NATURES.find(n => n.toLowerCase().startsWith(base.toLowerCase())) || base;
+  return findNature(nature) ?? NEUTRAL_NATURE;
 };

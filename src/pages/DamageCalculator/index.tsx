@@ -1,4 +1,4 @@
-import React, { useReducer, useMemo, useEffect, useState } from 'react';
+import React, { useReducer, useMemo, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DamageCalculatorTemplate from '@/components/templates/DamageCalculatorTemplate';
 import ResultsPanel, { DamageResult } from '@/components/organisms/ResultsPanel';
@@ -23,12 +23,13 @@ import { useBattleRoster } from '@/features/scan/useBattleRoster';
 import OpponentRosterChips from '@/features/scan/OpponentRosterChips';
 import MyTeamChips from '@/features/scan/MyTeamChips';
 import { useMyTeam } from '@/features/scan/useMyTeam';
-import { loadSavedBuild, saveBuild, clearBuild, type SavedBuild } from '@/features/damage-calculator/utils/build-store';
+import { SAVED_BUILDS_KEY, loadSavedBuild, saveBuild, clearBuild, changedElsewhere, type SavedBuild } from '@/features/damage-calculator/utils/build-store';
 import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import { useTeams } from '@/features/teams/hooks/useTeams';
 import { resolveSets, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
 import { appDex } from '@/features/pokemon/utils/appDex';
 import { useToast } from '@/hooks/useToast';
+import { useStorageChange } from '@/hooks/useStorageChange';
 import { ToastNotification } from '@/components/atoms/ToastNotification';
 import { useViewportMode } from '@/hooks/useViewportMode';
 import { ArenaCalculator } from '@/features/damage-calculator/components/mobile/ArenaCalculator';
@@ -42,17 +43,19 @@ const buildOf = (side: SideState): SavedBuild => ({
 });
 const isDefaultBuild = (side: SideState) =>
   side.spHp === 0 && side.spAtk === 0 && side.spDef === 0 && side.spSpa === 0 && side.spSpd === 0 && side.spSpe === 0
-  && side.nature === 'Hardy' && side.item == null;
+  && side.nature === 'Hardy' && side.item == null && side.activeAbility === (side.abilities[0] ?? null);
 
 export interface OverlayDefender { id: number; hpPercent: number | null; seq: number }
 interface DamageCalculatorPageProps {
   /** Overlay mode: defender to load (re-applied whenever seq changes). */
   overlayDefender?: OverlayDefender | null;
+  /** Overlay mode: told which defender is loaded, for the strip to mark. Has to be stable. */
+  onDefenderChange?: (id: number | null) => void;
   /** Hosted in the floating overlay: hides the in-app scan-page entry points. */
   overlayHosted?: boolean;
 }
 
-const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefender, overlayHosted }) => {
+const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefender, onDefenderChange, overlayHosted }) => {
   const navigate = useNavigate();
   const { state, dispatch } = useCalculatorState();
   const { format } = useFormat();
@@ -65,7 +68,7 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
   const { toast } = useToast();
   const mode = useViewportMode();
   const isMobile = mode !== 'desktop';
-  const { roster: battleRoster, confirmRoster, clearRoster } = useBattleRoster();
+  const { roster: battleRoster, battleId, confirmRoster, clearRoster } = useBattleRoster();
   const pokemonById = useMemo(() => new Map(pokemonList.map((p) => [p.id, p])), [pokemonList]);
   const { team: myTeam, selectTeam, clearTeam } = useMyTeam(teams);
   const myTeamIds = useMemo(
@@ -104,25 +107,59 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
     dispatch({ type: 'SET_SCAN_LOADED', payload: { side: 'p1', val: true } });
   };
 
+  // Confirming an opponent team starts a new battle.
+  useEffect(() => { dispatch({ type: 'START_BATTLE', payload: battleId }); }, [battleId, dispatch]);
+
+  // Each side as last seen here. What the page opens with is saved already, and the floating window may have saved newer ones.
+  const seen = useRef(state);
+
+  // The floating window or the app may have saved or reset the build of a Pokémon that is loaded here.
+  const [savedElsewhere, onSavedElsewhere] = useReducer((n: number) => n + 1, 0);
+  useStorageChange(SAVED_BUILDS_KEY, onSavedElsewhere);
+  useEffect(() => {
+    for (const side of ['p2', 'p1'] as const) {
+      const species = state[side].loadedFromScan ? speciesNameOf(state[side], pokemonList) : null;
+      if (!species || !changedElsewhere(species)) continue;
+      const build = loadSavedBuild(species);
+      dispatch(build ? { type: 'APPLY_SAVED_BUILD', payload: { side, build } } : { type: 'RESET_BUILD', payload: { side } });
+      seen.current = { ...seen.current, [side]: state[side] }; // what it replaces must not be saved over it
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedElsewhere, pokemonList.length]);
+
   // Overlay scan result: (re)apply the detected defender + HP once data is up.
   useEffect(() => {
     if (!overlayDefender || pokemonList.length === 0) return;
+    dispatch({ type: 'SET_DIRECTION', payload: 'p1' });
     void handleLoadDefender(overlayDefender.id, { hpPercent: overlayDefender.hpPercent });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayDefender?.seq, pokemonList.length]);
 
-  const persistIfScanLoaded = (side: SideState) => {
-    if (!side.loadedFromScan || isDefaultBuild(side)) return;
-    const species = speciesNameOf(side, pokemonList);
-    if (species) saveBuild(species, buildOf(side));
+  useEffect(() => { onDefenderChange?.(state.p2.selectedId); }, [onDefenderChange, state.p2.selectedId]);
+
+  const persistIfScanLoaded = (key: 'p1' | 'p2') => {
+    const side = state[key];
+    const before = seen.current[key];
+    seen.current = { ...seen.current, [key]: side };
+    const species = side !== before && side.loadedFromScan ? speciesNameOf(side, pokemonList) : null;
+    if (!species) return;
+    const build = isDefaultBuild(side) ? null : buildOf(side);
+    // One that has just Mega Evolved, or gone back, may have a build saved for that form. Another window's newer one is
+    // shown instead; if nothing was set here, an older one stays as it is until something is changed.
+    if (side.selectedId !== before.selectedId) {
+      const newer = changedElsewhere(species) ? loadSavedBuild(species) : null;
+      if (newer) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side: key, build: newer } });
+      if (newer || !build) return;
+    }
+    saveBuild(species, build);
   };
-  useEffect(() => { persistIfScanLoaded(state.p1); },
+  useEffect(() => { persistIfScanLoaded('p1'); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.p1.loadedFromScan, state.p1.nature, state.p1.item, state.p1.activeAbility,
+    [state.p1.loadedFromScan, state.p1.abilities, state.p1.nature, state.p1.item, state.p1.activeAbility,
      state.p1.spHp, state.p1.spAtk, state.p1.spDef, state.p1.spSpa, state.p1.spSpd, state.p1.spSpe]);
-  useEffect(() => { persistIfScanLoaded(state.p2); },
+  useEffect(() => { persistIfScanLoaded('p2'); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.p2.loadedFromScan, state.p2.nature, state.p2.item, state.p2.activeAbility,
+    [state.p2.loadedFromScan, state.p2.abilities, state.p2.nature, state.p2.item, state.p2.activeAbility,
      state.p2.spHp, state.p2.spAtk, state.p2.spDef, state.p2.spSpa, state.p2.spSpd, state.p2.spSpe]);
 
   const rosterChips = battleRoster && battleRoster.length > 0 ? (
@@ -150,7 +187,7 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
   const handleApplySpread = (side: 'p1' | 'p2', spread: Spread) =>
     dispatch({ type: 'APPLY_SPREAD', payload: { side, sp: spread.sp, nature: spread.nature } });
   const handleResetBuild = (side: 'p1' | 'p2') => {
-    const species = speciesNameOf(state[side], pokemonList);
+    const species = state[side].loadedFromScan ? speciesNameOf(state[side], pokemonList) : null;
     if (species) clearBuild(species);
     dispatch({ type: 'RESET_BUILD', payload: { side } });
   };

@@ -3,15 +3,15 @@ import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelec
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import { matchSpecies, matchAbility, matchItem, matchMove, type MatchResult } from '@/features/pokemon/utils/showdown-matcher';
-import { getFormattedNature } from '@/features/pokemon/utils/pokemon-natures';
+import { bareNature, findNature, getFormattedNature } from '@/features/pokemon/utils/pokemon-natures';
 
 /**
  * Set resolution — match a parsed Showdown set against the dex.
  *
  * An unrecognised species is fatal for that set (`ok: false`). An unrecognised ability,
- * item or move is not: the field is left empty and the failure is reported. Nothing here
- * alerts, aborts a batch, or touches `window` — whether an error stops an import is the
- * caller's policy.
+ * item or move is not: the field is left empty and the failure is reported. An unrecognised
+ * nature is reported too, and becomes the neutral one. Nothing here alerts, aborts a batch, or
+ * touches `window` — whether an error stops an import is the caller's policy.
  *
  * See CONTEXT.md ("Set resolution") and docs/adr/0001 (species matching has no loose fallback).
  */
@@ -21,7 +21,7 @@ export interface AbilityRow {
   nameZh: string | null;
 }
 
-export type ResolutionErrorKind = 'species' | 'ability' | 'item' | 'move';
+export type ResolutionErrorKind = 'species' | 'ability' | 'item' | 'nature' | 'move';
 
 export interface ResolutionError {
   kind: ResolutionErrorKind;
@@ -34,6 +34,7 @@ export const KIND_LABEL: Record<ResolutionErrorKind, string> = {
   species: 'Pokémon',
   ability: 'Ability',
   item: 'Item',
+  nature: 'Nature',
   move: 'Move',
 };
 
@@ -93,7 +94,10 @@ function resolveMatched(
   if (abilityRows && set.ability) {
     const candidates = abilityRows.flatMap((a) => [a.nameEn, a.nameZh].filter((n): n is string => !!n));
     const resolvedAbility = matchAbility(set.ability, candidates);
-    if (!resolvedAbility) {
+    if (!resolvedAbility && activeAbility && abilityRows.every((a) => a.nameEn === activeAbility)) {
+      // It can only be this one. A Mega's set may name the ability it has before it evolves.
+      corrections.push(`Ability: ${set.ability} ➔ ${activeAbility}`);
+    } else if (!resolvedAbility) {
       errors.push({ kind: 'ability', value: set.ability });
     } else {
       const row = abilityRows.find((r) => r.nameEn === resolvedAbility.match || r.nameZh === resolvedAbility.match);
@@ -106,7 +110,7 @@ function resolveMatched(
     }
   }
 
-  let item = set.item;
+  let item: string | null = null;
   if (set.item) {
     const resolvedItem = matchItem(set.item);
     if (!resolvedItem) {
@@ -117,6 +121,13 @@ function resolveMatched(
         corrections.push(`Item: ${resolvedItem.originalQuery} ➔ ${resolvedItem.resolvedName}`);
       }
     }
+  }
+
+  const nature = findNature(set.nature);
+  if (!nature) {
+    errors.push({ kind: 'nature', value: set.nature });
+  } else if (bareNature(nature) !== set.nature) {
+    corrections.push(`Nature: ${set.nature} ➔ ${bareNature(nature)}`);
   }
 
   const movesData: (MoveData | null)[] = [];
@@ -148,6 +159,11 @@ function resolveMatched(
   };
 }
 
+const findSpecies = (set: ParsedShowdownSet, pokemonList: PokemonBaseStats[]) => {
+  const isDexName = pokemonList.some((p) => p.nameEn === set.fullName);
+  return matchSpecies(isDexName ? set.fullName! : set.species, pokemonList) as MatchResult<PokemonBaseStats> | null;
+};
+
 /** Pure, synchronous core. Pass `null` ability rows when no list is available. */
 export function resolveSetWith(
   set: ParsedShowdownSet,
@@ -155,17 +171,12 @@ export function resolveSetWith(
   moveList: MoveData[],
   abilityRows: AbilityRow[] | null
 ): Resolution {
-  return resolveMatched(
-    set,
-    matchSpecies(set.species, pokemonList) as MatchResult<PokemonBaseStats> | null,
-    moveList,
-    abilityRows
-  );
+  return resolveMatched(set, findSpecies(set, pokemonList), moveList, abilityRows);
 }
 
 /** Resolve one set, fetching the species' ability list. */
 export async function resolveSet(set: ParsedShowdownSet, dex: Dex): Promise<Resolution> {
-  const speciesMatch = matchSpecies(set.species, dex.pokemonList) as MatchResult<PokemonBaseStats> | null;
+  const speciesMatch = findSpecies(set, dex.pokemonList);
   // A failed lookup yields [] rather than null: a stated ability is then reported as
   // unrecognised, which is what the pre-module encoders did on a db error.
   const abilityRows = speciesMatch ? await dex.getAbilities(speciesMatch.match.id).catch(() => []) : [];

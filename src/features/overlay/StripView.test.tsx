@@ -20,4 +20,11 @@ describe('StripView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mon445/ }));
     expect(onPick).toHaveBeenCalledWith(445);
   });
+
+  it('a mon that is not in the regulation cannot be picked, as the calculator cannot load it', () => {
+    const { rerender } = render(<StripView roster={[445, 279]} byId={byId} activeId={null} onPick={() => {}} />);
+    expect(screen.getAllByRole<HTMLButtonElement>('button').map((b) => b.disabled)).toEqual([false, true]);
+    rerender(<StripView roster={[445, 279]} byId={new Map()} activeId={null} onPick={() => {}} />); // the Pokédex is not in yet
+    expect(screen.getAllByRole<HTMLButtonElement>('button').map((b) => b.disabled)).toEqual([false, false]);
+  });
 });
