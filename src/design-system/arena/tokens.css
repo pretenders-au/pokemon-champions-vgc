@@ -17,10 +17,8 @@
   --navy-900: #0B0E14; /* page background */
   --navy-850: #10141C;
   --navy-800: #151A23; /* raised card */
-  --navy-750: #1A2030;
   --navy-700: #1F2636; /* card-on-card / inputs */
   --navy-650: #283042; /* hover surface */
-  --navy-600: #323C50;
 
   /* --- Hairline borders --- */
   --line-1: #232B3A; /* default card border */
@@ -36,7 +34,6 @@
   /* --- Primary accent: electric indigo --- */
   --accent: #4F7DFF;
   --accent-hover: #6B92FF;
-  --accent-press: #3D67E6;
   --accent-ink: #FFFFFF;          /* text on accent fill */
   --accent-soft: rgba(79,125,255,0.16);  /* tinted surface */
   --accent-soft-line: rgba(79,125,255,0.42);
@@ -64,7 +61,6 @@
   --border-input: var(--line-2);
   --surface-sticky: var(--navy-850); /* opaque sticky chrome (HUD, in-page headers) */
 
-  --text-strong: var(--ink-1);
   --text-body: var(--ink-2);
   --text-muted: var(--ink-3);
 
@@ -99,41 +95,28 @@
   --fs-readout: 34px;  /* hero numeric HUD readout */
   --fs-h1: 22px;       /* screen title */
   --fs-h2: 18px;       /* card heading */
-  --fs-h3: 16px;
   --fs-body: 15px;     /* default body */
   --fs-sm: 13px;       /* labels, secondary */
   --fs-xs: 11px;       /* stat-field captions, chips */
-
-  --lh-tight: 1.05;
-  --lh-snug: 1.25;
-  --lh-body: 1.5;
 
   --ls-readout: -0.02em;
   --ls-tight: -0.01em;
   --ls-wide: 0.04em;
 
-  --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
-  --fw-x: 800;
 }
 
 /* ---- spacing ---- */
 :root {
-  --sp-1: 4px;
-  --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
-  --sp-5: 20px;
   --sp-6: 24px;
   --sp-7: 32px;
-  --sp-8: 40px;
 
   /* Layout */
-  --screen-w: 360px;     /* target phone width */
   --gutter: 16px;        /* page side padding */
-  --tap-min: 44px;       /* minimum tap target */
   --appbar-h: 56px;
   --tabbar-h: 64px;
 }
@@ -144,17 +127,11 @@
   --r-sm: 8px;
   --r-md: 12px;   /* default card radius */
   --r-lg: 16px;   /* large card / sheet */
-  --r-xl: 20px;
   --r-pill: 999px;
 
   /* Subtle elevation — mostly borders do the lifting */
-  --shadow-card: none;
   --shadow-pop: 0 8px 24px rgba(0,0,0,0.45);     /* dialogs / sheets */
-  --shadow-chrome: 0 -6px 20px rgba(0,0,0,0.40); /* bottom tab bar */
   --shadow-hud: 0 6px 20px rgba(0,0,0,0.38);     /* pinned result HUD */
-
-  /* Focus ring */
-  --ring: 0 0 0 2px var(--bg-page), 0 0 0 4px var(--accent);
 
   --dur-fast: 120ms;
   --dur: 180ms;
@@ -185,7 +162,6 @@
          hover/press darken further (inverse of dark theme) --- */
   --accent: #3D67E6;
   --accent-hover: #2F55C7;
-  --accent-press: #2545A8;
   --accent-soft: rgba(61,103,230,0.12);
   --accent-soft-line: rgba(61,103,230,0.38);
 
@@ -212,7 +188,6 @@
 
   /* --- Elevation: light surfaces need softer, cooler shadows --- */
   --shadow-pop: 0 8px 24px rgba(23,33,52,0.16);
-  --shadow-chrome: 0 -6px 20px rgba(23,33,52,0.10);
   --shadow-hud: 0 6px 20px rgba(23,33,52,0.12);
 }
 

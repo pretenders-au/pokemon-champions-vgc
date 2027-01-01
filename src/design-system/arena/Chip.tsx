@@ -1,20 +1,12 @@
 import React from 'react';
-
-type Tone = 'accent' | 'safe' | 'danger' | 'field';
-
-const TONES: Record<Tone, { bg: string; fg: string; bd: string }> = {
-  accent: { bg: 'var(--accent-soft)', fg: 'var(--accent-hover)', bd: 'var(--accent-soft-line)' },
-  safe:   { bg: 'var(--safe-soft)', fg: 'var(--safe)', bd: 'var(--safe-line)' },
-  danger: { bg: 'var(--danger-soft)', fg: 'var(--danger)', bd: 'var(--danger-line)' },
-  field:  { bg: 'var(--field-soft)', fg: 'var(--field)', bd: 'var(--field-line)' },
-};
+import { TONES, type ArenaTone } from './tones';
 
 /**
  * Chip — a toggleable selection chip for field-condition groups.
  * Inactive: inset surface. Active: tinted with the chosen tone (accent by default).
  */
-export function Chip({ children, active = false, tone = 'accent', icon = null, onClick, style = {} }: {
-  children: React.ReactNode; active?: boolean; tone?: Tone; icon?: React.ReactNode; onClick?: () => void; style?: React.CSSProperties;
+export function Chip({ children, active = false, tone = 'accent', onClick, style = {} }: {
+  children: React.ReactNode; active?: boolean; tone?: Exclude<ArenaTone, 'neutral'>; onClick?: () => void; style?: React.CSSProperties;
 }) {
   const t = TONES[tone] || TONES.accent;
   return (
@@ -43,18 +35,14 @@ export function Chip({ children, active = false, tone = 'accent', icon = null, o
         ...style,
       }}
     >
-      {icon}
       {children}
     </button>
   );
 }
 
-/**
- * ChipGroup — a labelled row of chips. On mobile it scrolls horizontally
- * (no wrap) by default so it never pushes past the screen edge; set wrap to flow.
- */
-export function ChipGroup({ label = null, children, wrap = false, style = {} }: {
-  label?: React.ReactNode; children: React.ReactNode; wrap?: boolean; style?: React.CSSProperties;
+/** ChipGroup — a labelled, horizontally scrollable row of chips. */
+export function ChipGroup({ label = null, children, style = {} }: {
+  label?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties;
 }) {
   return (
     <div style={{ ...style }}>
@@ -66,13 +54,13 @@ export function ChipGroup({ label = null, children, wrap = false, style = {} }: 
       <div
         style={{
           display: 'flex',
-          flexWrap: wrap ? 'wrap' : 'nowrap',
+          flexWrap: 'nowrap',
           gap: 8,
-          overflowX: wrap ? 'visible' : 'auto',
-          paddingBottom: wrap ? 0 : 4,
-          margin: wrap ? 0 : '0 calc(-1 * var(--gutter))',
-          paddingLeft: wrap ? 0 : 'var(--gutter)',
-          paddingRight: wrap ? 0 : 'var(--gutter)',
+          overflowX: 'auto',
+          paddingBottom: 4,
+          margin: '0 calc(-1 * var(--gutter))',
+          paddingLeft: 'var(--gutter)',
+          paddingRight: 'var(--gutter)',
           scrollbarWidth: 'none',
         }}
       >

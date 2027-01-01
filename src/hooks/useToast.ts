@@ -22,5 +22,3 @@ export function useToast() {
 
   return { toast, setToast };
 }
-
-export default useToast;

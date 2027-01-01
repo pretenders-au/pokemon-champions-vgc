@@ -7,8 +7,7 @@ import type { RgbaImage, TileBox } from './types';
 export const GLYPH_SIZE = 16;
 
 export const QUANT = 9;                 // coverage levels per cell: 0..9
-const MAX_DIST = 0.1;            // per-glyph ceiling (matchGlyph; also caps decode candidates)
-const MIN_MARGIN = 0.02;         // matchGlyph: best other-char distance must exceed the best by this
+const MAX_DIST = 0.1;            // per-glyph cost ceiling for decode candidates
 const MAX_PHRASE_DIST = 0.10;    // mean per-glyph cost ceiling for a decoded phrase
 const PHRASE_MARGIN = 0.02;     // best value must beat the best DIFFERENT value by this
 export const MASK_THRESHOLDS = [0.8, 0.72, 0.88];
@@ -57,11 +56,12 @@ export function hpTextRegion(
   panel: TileBox,
   img: { width: number; height: number },
   heightFactor = 1.3,
+  yFactor = 0.45,
 ): TileBox {
   // The HP text straddles the plate's bottom edge (the panel blob is the
   // magenta/purple plate only) — start mid-plate so the glyphs are whole. The
   // name text at the plate's top stays outside the region.
-  const y = Math.min(img.height - 1, panel.y + Math.round(panel.h * 0.45));
+  const y = Math.min(img.height - 1, panel.y + Math.round(panel.h * yFactor));
   return {
     x: panel.x,
     y,
@@ -264,11 +264,7 @@ function splitWideBoxes(mask: BinMask, boxes: TileBox[]): TileBox[] {
   return out;
 }
 
-export function segmentGlyphs(rawMask: BinMask): TileBox[] {
-  return projectColumns(cleanMask(rawMask, 0.9));
-}
-
-function projectColumns(mask: BinMask): TileBox[] {
+export function projectColumns(mask: BinMask, minH = 5): TileBox[] {
   const colHas = new Array<boolean>(mask.w).fill(false);
   for (let x = 0; x < mask.w; x++) {
     for (let y = 0; y < mask.h; y++) {
@@ -297,7 +293,7 @@ function projectColumns(mask: BinMask): TileBox[] {
         }
       }
       const box = { x: start, y: y0, w: x - start, h: y1 - y0 + 1 };
-      if (box.h >= 5 && box.w >= 1) boxes.push(box);
+      if (box.h >= minH && box.w >= 1) boxes.push(box);
       start = -1;
     }
   }
@@ -354,37 +350,6 @@ export function normalizeGlyph(mask: BinMask, box: TileBox): Uint8Array {
   return out;
 }
 
-export function matchGlyph(
-  bits: Uint8Array,
-  hFrac: number,
-  templates: GlyphTemplate[] = HP_GLYPH_TEMPLATES,
-): string | null {
-  const norm = bits.length * QUANT;
-  let bestChar: string | null = null;
-  let bestDist = Infinity;
-  let bestOther = Infinity; // best distance among chars OTHER than bestChar
-  for (const template of templates) {
-    if (template.bits.length !== bits.length) continue;
-    if (Math.abs(template.hFrac - hFrac) > 0.25) continue;
-    let sum = 0;
-    for (let i = 0; i < bits.length; i++) {
-      sum += Math.abs(bits[i] - (template.bits.charCodeAt(i) - 48));
-    }
-    const dist = sum / norm;
-    if (dist < bestDist) {
-      if (bestChar !== null && template.char !== bestChar) bestOther = bestDist;
-      bestChar = template.char;
-      bestDist = dist;
-    } else if (template.char !== bestChar && dist < bestOther) {
-      bestOther = dist;
-    }
-  }
-  if (bestChar === null || bestDist > MAX_DIST) return null;
-  // Ambiguity margin (e.g. 1 vs 7 at small sizes): prefer blank over a guess.
-  if (bestOther - bestDist < MIN_MARGIN) return null;
-  return bestChar;
-}
-
 export function parseHpText(text: string): HpReading | null {
   const pct = /^(\d{1,3})%$/.exec(text);
   if (pct) {
@@ -415,15 +380,9 @@ export function measureHpBarFill(img: RgbaImage, panel: TileBox): number | null 
 }
 
 function measureHpBarFillIn(img: RgbaImage, panel: TileBox, heightFactor: number): number | null {
-  // The bar's own search window: taller than the text region (the bar can sit
-  // right at the plate's bottom edge, above where the HP text starts).
-  const y0 = Math.min(img.height - 1, panel.y + Math.round(panel.h * 0.2));
-  const region = {
-    x: panel.x,
-    y: y0,
-    w: Math.max(0, Math.min(panel.w, img.width - panel.x)),
-    h: Math.max(0, Math.min(Math.round(panel.h * heightFactor), img.height - y0)),
-  };
+  // The bar's own search window: starts higher than the text region (the bar can
+  // sit right at the plate's bottom edge, above where the HP text starts).
+  const region = hpTextRegion(panel, img, heightFactor, 0.2);
   // Fill colors: green/yellow/orange (h<140) or TRUE red (h>=350) — the gate
   // must exclude the magenta plate (h~325-345), which otherwise wins rows.
   const fillAt = (x: number, y: number) => {

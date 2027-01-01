@@ -5,7 +5,7 @@
 // The game layout is fixed, so one anchor's x-span pins the whole frame; the
 // 16:9 ratio is imposed rather than derived (blob heights under-measure when
 // plates fragment).
-import { connectedComponents } from './segmentation';
+import { buildPixelMask, connectedComponents } from './segmentation';
 import { isOpponentPlatePixel } from './battleDetection';
 import type { RgbaImage, TileBox } from './types';
 
@@ -24,11 +24,7 @@ export const PLATE_SLOTS = {
 };
 
 function magentaBlobs(img: RgbaImage): TileBox[] {
-  const mask = new Uint8Array(img.width * img.height);
-  for (let p = 0; p < mask.length; p++) {
-    const i = p * 4;
-    if (isOpponentPlatePixel(img.data[i], img.data[i + 1], img.data[i + 2])) mask[p] = 1;
-  }
+  const mask = buildPixelMask(img, isOpponentPlatePixel);
   const minArea = Math.max(40, Math.floor(img.width * img.height * 0.00005));
   return connectedComponents(mask, img.width, img.height, minArea);
 }

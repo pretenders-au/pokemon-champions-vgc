@@ -1,5 +1,5 @@
-import type { RgbaImage, TileBox } from './types';
-import { whiteMask, normalizeGlyph, QUANT, type BinMask } from './hpText';
+import type { TileBox } from './types';
+import { normalizeGlyph, QUANT, type BinMask } from './hpText';
 
 export interface TextShape { cols: number[]; grid: number[]; aspect: number }
 export interface TextRenderer {
@@ -152,10 +152,6 @@ export function shapeDistance(a: TextShape, b: TextShape): number {
        + 0.13 * Math.min(1, Math.abs(a.aspect - b.aspect) / 6);
 }
 
-export function textShapeAt(img: RgbaImage, box: TileBox): TextShape | null {
-  return shapeFromMask(whiteMask(img, box, 0.72)); // CALIBRATE threshold
-}
-
 // Avenir Next 700 adopted 2026-07-07 after a 15-font sweep (see
 // task-7-report.md "Font sweep"): 35/36 full-vocab EN top-1 accuracy vs
 // 33/36 baseline (system-ui 600), no CJK regression. Explicit CJK
@@ -289,29 +285,6 @@ function atlasQuant(atlas: TextAtlas): NonNullable<TextAtlas['quant']> {
     }
   }
   return atlas.quant;
-}
-
-export function composeAtlasMask(atlas: TextAtlas, label: string): BinMask | null {
-  const glyphs = [];
-  for (const ch of [...label]) {
-    const g = atlas.glyphs.get(ch);
-    if (!g) return null;
-    glyphs.push(g);
-  }
-  if (glyphs.length === 0) return null;
-  const pitch = Math.max(1, Math.round(atlas.pitch));
-  const margin = 2;
-  const w = margin * 2 + pitch * glyphs.length;
-  const h = margin * 2 + Math.max(...glyphs.map(g => g.yOff + g.h));
-  const bits = new Uint8Array(w * h);
-  for (let i = 0; i < glyphs.length; i++) {
-    const g = glyphs[i];
-    const x = margin + i * pitch + Math.max(0, Math.round((pitch - g.w) / 2));
-    for (let gy = 0; gy < g.h; gy++) for (let gx = 0; gx < g.w; gx++) {
-      if (g.bits[gy * g.w + gx] && x + gx < w) bits[(margin + g.yOff + gy) * w + (x + gx)] = 1;
-    }
-  }
-  return { bits, w, h };
 }
 
 // --- crop-side cell segmentation ---------------------------------------------

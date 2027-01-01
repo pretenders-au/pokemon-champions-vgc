@@ -6,17 +6,12 @@ import { useViewportMode } from '@/hooks/useViewportMode';
 import { RotateToPortrait } from '@/components/RotateToPortrait';
 import { ArenaEvSp } from './ArenaEvSp';
 
+const EMPTY_SPREAD: EvSpread = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+
 const EvSpConverterPage: React.FC = () => {
   const mode = useViewportMode();
   const isMobile = mode === 'arena';
-  const [spread, setSpread] = useState<EvSpread>({
-    hp: 0,
-    atk: 0,
-    def: 0,
-    spa: 0,
-    spd: 0,
-    spe: 0,
-  });
+  const [spread, setSpread] = useState<EvSpread>(EMPTY_SPREAD);
 
   const handleSpreadChange = (newSpread: EvSpread) => {
     // Find which stat changed
@@ -44,14 +39,7 @@ const EvSpConverterPage: React.FC = () => {
   };
 
   const handleReset = () => {
-    setSpread({
-      hp: 0,
-      atk: 0,
-      def: 0,
-      spa: 0,
-      spd: 0,
-      spe: 0,
-    });
+    setSpread(EMPTY_SPREAD);
   };
 
   const totals = useMemo(() => {

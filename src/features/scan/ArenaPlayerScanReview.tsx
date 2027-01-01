@@ -61,8 +61,7 @@ export const ArenaPlayerScanReview: React.FC<PlayerScanReviewProps> = ({ pokemon
   const movesById = useMemo(() => new Map(moveList.map((m) => [m.id, m])), [moveList]);
   // Move's type name (for the type-colored chip); null when unknown/empty.
   const moveType = (mv: number | null): string | null => {
-    if (mv == null) return null;
-    const typeId = (movesById.get(mv) as MoveData | undefined)?.typeId;
+    const typeId = mv != null ? movesById.get(mv)?.typeId : undefined;
     return typeId != null ? REVERSE_TYPE_IDS[typeId] ?? null : null;
   };
 
@@ -70,9 +69,7 @@ export const ArenaPlayerScanReview: React.FC<PlayerScanReviewProps> = ({ pokemon
   const [openSlot, setOpenSlot] = useState<number | null>(null);
   const [croppingKind, setCroppingKind] = useState<PlayerScreenKind | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [resolvedSlots, setResolvedSlots] = useState<Record<number, boolean>>({});
-  const [reopenSlots, setReopenSlots] = useState<Record<number, boolean>>({});
-  const [bandClosedSlots, setBandClosedSlots] = useState<Record<number, boolean>>({});
+  const [bannerState, setBannerState] = useState<Record<number, { resolved?: boolean; band?: 'open' | 'closed' }>>({});
 
   // Don't add reset-on-hide: ArenaAddTeam keeps this mounted-but-hidden on purpose, so it
   // would discard the user's scanned team.
@@ -97,8 +94,7 @@ export const ArenaPlayerScanReview: React.FC<PlayerScanReviewProps> = ({ pokemon
   const pickSpecies = (slot: number, id: number) => {
     setSlotSpecies(slot, id);                                   // re-scans + re-derives the slot
     setEdits((prev) => { const next = { ...prev }; delete next[slot]; return next; }); // drop stale local edits
-    setResolvedSlots((prev) => ({ ...prev, [slot]: true }));    // show the green "re-derived" banner
-    setReopenSlots((prev) => { const next = { ...prev }; delete next[slot]; return next; }); // a fresh pick closes any reopened band
+    setBannerState((prev) => ({ ...prev, [slot]: { resolved: true } })); // show the green "re-derived" banner & close reopened band
     setPickerOpen(false);
   };
 
@@ -137,7 +133,7 @@ export const ArenaPlayerScanReview: React.FC<PlayerScanReviewProps> = ({ pokemon
   const clearScan = () => {
     reset();
     setEdits({}); setOpenSlot(null); setCroppingKind(null); setPickerOpen(false);
-    setResolvedSlots({}); setReopenSlots({}); setBandClosedSlots({});
+    setBannerState({});
   };
 
   const hasSpecies = Object.values(edits).some((e) => e.speciesId != null);
@@ -272,12 +268,12 @@ export const ArenaPlayerScanReview: React.FC<PlayerScanReviewProps> = ({ pokemon
   const flags = deriveSlotFlags(s, vocab);
   const speciesConflict = flags.speciesUncertain || flags.speciesDisagreement || flags.illegalMoves.length > 0 || flags.badAbility;
   const openName = e.speciesId != null ? basesById.get(e.speciesId)?.nameEn ?? 'Unknown' : '—';
-  const resolved = !!resolvedSlots[openSlot];
-  const reopened = !!reopenSlots[openSlot];
-  const bandClosed = !!bandClosedSlots[openSlot];
-  const showSpeciesBand = !bandClosed && ((speciesConflict && !resolved) || reopened);
-  const openBand = () => { setReopenSlots((p) => ({ ...p, [openSlot]: true })); setBandClosedSlots((p) => ({ ...p, [openSlot]: false })); };
-  const closeBand = () => { setReopenSlots((p) => ({ ...p, [openSlot]: false })); setBandClosedSlots((p) => ({ ...p, [openSlot]: true })); };
+  const slotBanner = bannerState[openSlot];
+  const resolved = !!slotBanner?.resolved;
+  const showSpeciesBand = slotBanner?.band === 'open' || (slotBanner?.band !== 'closed' && speciesConflict && !resolved);
+  const setBand = (band: 'open' | 'closed') => setBannerState((p) => ({ ...p, [openSlot]: { ...p[openSlot], band } }));
+  const openBand = () => setBand('open');
+  const closeBand = () => setBand('closed');
 
   // Evidence sentences from flags (English, derivable).
   const evidence: string[] = [];
@@ -378,8 +374,6 @@ export const ArenaPlayerScanReview: React.FC<PlayerScanReviewProps> = ({ pokemon
   );
 };
 
-export default ArenaPlayerScanReview;
-
 const btnAccent: React.CSSProperties = { padding: '6px 12px', fontSize: 12, borderRadius: 'var(--r-sm)', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none', cursor: 'pointer' };
 const btnGhost: React.CSSProperties = { padding: '6px 12px', fontSize: 12, borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--ink-2)', border: '1px solid var(--line-2)', cursor: 'pointer' };
 const backBtn: React.CSSProperties = { width: 30, height: 30, flex: 'none', display: 'grid', placeItems: 'center', borderRadius: 'var(--r-sm)', background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' };
@@ -404,9 +398,9 @@ const changeSpeciesBtn: React.CSSProperties = { display: 'inline-flex', alignIte
 const bandCloseBtn: React.CSSProperties = { flex: 'none', width: 22, height: 22, display: 'grid', placeItems: 'center', borderRadius: 'var(--r-sm)', background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer' };
 const missingBar: React.CSSProperties = { flex: 'none', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: 'var(--field-soft)', borderBottom: '1px solid var(--field-line)' };
 
-const ArenaSaveBar: React.FC<{ hasSpecies: boolean; vocab: unknown; onClear?: () => void; onCancel?: () => void; onSave: () => void }> = ({ hasSpecies, vocab, onClear, onCancel, onSave }) => (
+const ArenaSaveBar: React.FC<{ hasSpecies: boolean; vocab: unknown; onClear: () => void; onCancel?: () => void; onSave: () => void }> = ({ hasSpecies, vocab, onClear, onCancel, onSave }) => (
   <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderTop: '1px solid var(--line-1)', background: 'var(--surface-sticky)' }}>
-    {onClear && <button onClick={onClear} style={btnGhost}>Clear</button>}
+    <button onClick={onClear} style={btnGhost}>Clear</button>
     <span style={{ flex: 1 }} />
     {onCancel && <button onClick={onCancel} style={btnGhost}>Cancel</button>}
     <button onClick={onSave} disabled={!hasSpecies || !vocab} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', background: 'var(--safe-soft)', color: 'var(--safe)', border: '1px solid var(--safe-line)', fontWeight: 700, cursor: 'pointer', opacity: !hasSpecies || !vocab ? 0.45 : 1 }}>Save team</button>

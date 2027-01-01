@@ -27,47 +27,25 @@ export const useTeams = () => {
   }, []);
 
   const createTeam = useCallback(async (name: string, members: PokemonConfig[] = []) => {
-    try {
-      const newTeamId = await teamRepository.createTeam(name, members);
-      await fetchTeams();
-      return newTeamId;
-    } catch (err) {
-      console.error("Failed to create team:", err);
-      throw err;
-    }
+    const newTeamId = await teamRepository.createTeam(name, members);
+    await fetchTeams();
+    return newTeamId;
   }, [fetchTeams]);
 
   /** Says whether it was saved. */
   const updateTeam = useCallback(async (...change: Parameters<typeof teamRepository.updateTeam>): Promise<boolean> => {
-    try {
-      const saved = await teamRepository.updateTeam(...change);
-      if (!saved) alert('This team already has six Pokémon.');
-      await fetchTeams();
-      return saved;
-    } catch (err) {
-      console.error("Failed to update team:", err);
-      throw err;
-    }
+    const saved = await teamRepository.updateTeam(...change);
+    if (!saved) alert('This team already has six Pokémon.');
+    await fetchTeams();
+    return saved;
   }, [fetchTeams]);
 
   const deleteTeam = useCallback(async (teamId: string) => {
-    try {
-      await teamRepository.deleteTeam(teamId);
-      await fetchTeams();
-    } catch (err) {
-      console.error("Failed to delete team:", err);
-      throw err;
-    }
+    await teamRepository.deleteTeam(teamId);
+    await fetchTeams();
   }, [fetchTeams]);
 
-  const getTeam = useCallback(async (teamId: string): Promise<TeamWithMembers | null> => {
-    try {
-      return await teamRepository.getTeamById(teamId);
-    } catch (err) {
-      console.error("Failed to get team:", err);
-      throw err;
-    }
-  }, []);
+  const getTeam = teamRepository.getTeamById;
 
   /**
    * Puts an edited Pokémon back into its team as that is stored now, and says whether it did. Another
@@ -99,7 +77,6 @@ export const useTeams = () => {
     teams: allTeams,
     loading,
     error,
-    fetchTeams,
     createTeam,
     updateTeam,
     deleteTeam,

@@ -1,12 +1,6 @@
 import React from 'react';
 import PokemonImage from '@/components/atoms/PokemonImage';
-
-const RING: Record<'neutral' | 'accent' | 'safe' | 'danger', string> = {
-  neutral: 'var(--line-2)',
-  accent: 'var(--accent-soft-line)',
-  safe: 'var(--safe-line)',
-  danger: 'var(--danger-line)',
-};
+import { TONES, type ArenaTone } from './tones';
 
 /**
  * Sprite — a Pokémon avatar in a rounded inset tile (DS chrome), sourced from the
@@ -15,7 +9,7 @@ const RING: Record<'neutral' | 'accent' | 'safe' | 'danger', string> = {
  */
 export function Sprite({ dex, name = '', size = 56, ring = false, tone = 'neutral', style = {} }: {
   dex: number | null; name?: string; size?: number; ring?: boolean;
-  tone?: 'neutral' | 'accent' | 'safe' | 'danger'; style?: React.CSSProperties;
+  tone?: Exclude<ArenaTone, 'field'>; style?: React.CSSProperties;
 }) {
   return (
     <div
@@ -27,7 +21,7 @@ export function Sprite({ dex, name = '', size = 56, ring = false, tone = 'neutra
         placeItems: 'center',
         background: 'var(--surface-inset)',
         borderRadius: 'var(--r-md)',
-        border: `1px solid ${ring ? (RING[tone] || RING.neutral) : 'var(--line-1)'}`,
+        border: `1px solid ${ring ? (TONES[tone] || TONES.neutral).bd : 'var(--line-1)'}`,
         overflow: 'hidden',
         ...style,
       }}

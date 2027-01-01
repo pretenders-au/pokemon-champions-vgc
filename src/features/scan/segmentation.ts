@@ -1,5 +1,5 @@
 // src/features/scan/segmentation.ts
-import { spriteBoxFromTile, type Size } from './cropMath';
+import { clampBox, spriteBoxFromTile, type Size } from './cropMath';
 import type { RgbaImage, TileBox } from './types';
 
 export function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
@@ -23,11 +23,21 @@ export function isRedPixel(r: number, g: number, b: number, opts: RedOpts = RED)
   return (h <= opts.hMax || h >= opts.hMin) && s >= opts.sMin && v >= opts.vMin;
 }
 
-export function redMask(img: RgbaImage, opts: RedOpts = RED): Uint8Array {
+export function buildPixelMask(
+  img: RgbaImage,
+  isMatch: (r: number, g: number, b: number) => boolean,
+  checkAlpha = false,
+): Uint8Array {
+  const { data } = img;
   const mask = new Uint8Array(img.width * img.height);
-  for (let p = 0; p < mask.length; p++) {
-    const i = p * 4;
-    if (img.data[i + 3] > 0 && isRedPixel(img.data[i], img.data[i + 1], img.data[i + 2], opts)) mask[p] = 1;
+  if (checkAlpha) {
+    for (let p = 0, i = 0; p < mask.length; p++, i += 4) {
+      if (data[i + 3] > 0 && isMatch(data[i], data[i + 1], data[i + 2])) mask[p] = 1;
+    }
+  } else {
+    for (let p = 0, i = 0; p < mask.length; p++, i += 4) {
+      if (isMatch(data[i], data[i + 1], data[i + 2])) mask[p] = 1;
+    }
   }
   return mask;
 }
@@ -65,7 +75,26 @@ export function connectedComponents(mask: Uint8Array, width: number, height: num
   return boxes;
 }
 
-interface Band { y1: number; y2: number; total: number; rows: number }
+interface CountRun { start: number; end: number; total: number; len: number }
+
+function mergeCountRuns(counts: ArrayLike<number>, minCount: number, maxGap: number): CountRun[] {
+  const runs: CountRun[] = [];
+  let current: CountRun | null = null;
+  for (let i = 0; i < counts.length; i++) {
+    const count = counts[i];
+    if (count <= minCount) continue;
+    if (!current || i > current.end + maxGap) {
+      if (current) runs.push(current);
+      current = { start: i, end: i, total: count, len: 1 };
+    } else {
+      current.end = i;
+      current.total += count;
+      current.len++;
+    }
+  }
+  if (current) runs.push(current);
+  return runs;
+}
 
 function isOpponentPanelColumnPixel(r: number, g: number, b: number): boolean {
   // Opponent panels are RED-dominant. Require r clearly above BOTH g and b so the
@@ -98,32 +127,15 @@ function findPanelColumn(
 ): TileBox | null {
   const y0 = Math.floor(img.height * 0.06);
   const y1 = Math.floor(img.height * 0.9);
-  const minCount = img.height * minCountRatio;
-  const runs: Array<{ x1: number; x2: number; total: number; cols: number }> = [];
-  let current: { x1: number; x2: number; total: number; cols: number } | null = null;
-
   const counts = new Uint32Array(img.width);
   for (let y = y0; y < y1; y++) {
     for (let x = 0, i = y * img.width * 4; x < img.width; x++, i += 4) {
       if (isColumnPixel(img.data[i], img.data[i + 1], img.data[i + 2])) counts[x]++;
     }
   }
-  for (let x = 0; x < img.width; x++) {
-    const count = counts[x];
-    if (count <= minCount) continue;
-    if (!current || x > current.x2 + maxGap) {
-      if (current) runs.push(current);
-      current = { x1: x, x2: x, total: count, cols: 1 };
-    } else {
-      current.x2 = x;
-      current.total += count;
-      current.cols++;
-    }
-  }
-  if (current) runs.push(current);
 
-  let candidates = runs
-    .map((r) => ({ x: r.x1, y: 0, w: r.x2 - r.x1 + 1, h: img.height, score: r.total * (r.x2 - r.x1 + 1) }))
+  let candidates = mergeCountRuns(counts, img.height * minCountRatio, maxGap)
+    .map((r) => ({ x: r.start, y: 0, w: r.end - r.start + 1, h: img.height, score: r.total * (r.end - r.start + 1) }))
     .filter((b) => b.w > Math.max(80, img.width * minWidthRatio));
 
   const preferred = candidates.filter((b) =>
@@ -136,21 +148,13 @@ function findPanelColumn(
   return best ? { x: best.x, y: best.y, w: best.w, h: best.h } : null;
 }
 
-function findRightmostPanelColumn(img: RgbaImage): TileBox | null {
-  return findPanelColumn(img, 0.08, 0.1, 3, 'right', isOpponentPanelColumnPixel);
-}
-
-function findEmbeddedPanelColumn(img: RgbaImage): TileBox | null {
-  return findPanelColumn(img, 0.03, 0.055, Math.max(3, Math.round(img.width * 0.025)), 'right', isOpponentPanelColumnPixel);
-}
-
 function findPanelRowBands(
   img: RgbaImage,
   column: TileBox,
   isRowPixel = isOpponentPanelRowPixel,
   maxGap = 3,
   adaptiveRows = false,
-): Band[] {
+): CountRun[] {
   const counts = new Array<number>(img.height).fill(0);
   for (let y = 0; y < img.height; y++) {
     let count = 0;
@@ -169,26 +173,10 @@ function findPanelRowBands(
     const sorted = [...counts].sort((a, b) => a - b);
     minCount = Math.max(minCount, sorted[Math.floor(sorted.length * 0.9)] * 0.5);
   }
-
-  const bands: Band[] = [];
-  let current: Band | null = null;
-  for (let y = 0; y < img.height; y++) {
-    const count = counts[y];
-    if (count <= minCount) continue;
-    if (!current || y > current.y2 + maxGap) {
-      if (current) bands.push(current);
-      current = { y1: y, y2: y, total: count, rows: 1 };
-    } else {
-      current.y2 = y;
-      current.total += count;
-      current.rows++;
-    }
-  }
-  if (current) bands.push(current);
-  return bands;
+  return mergeCountRuns(counts, minCount, maxGap);
 }
 
-function median(values: number[]): number | null {
+export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
@@ -204,13 +192,13 @@ function boxesFromPanelColumn(
 ): TileBox[] {
   const bands = findPanelRowBands(img, column, isRowPixel, maxGap, adaptiveRows);
   const eligible = bands.filter((b) => {
-    const center = (b.y1 + b.y2 + 1) / 2;
-    const h = b.y2 - b.y1 + 1;
+    const center = (b.start + b.end + 1) / 2;
+    const h = b.end - b.start + 1;
     return center > img.height * 0.08 && center < img.height * 0.98 && h > img.height * 0.015;
   });
   const tileH = median(
     eligible
-      .map((b) => b.y2 - b.y1 + 1)
+      .map((b) => b.end - b.start + 1)
       .filter((h) => h > img.height * 0.04 && h < img.height * 0.18)
   ) ?? Math.round(img.height * 0.11);
   const minTileH = tileH * 0.6;
@@ -221,7 +209,7 @@ function boxesFromPanelColumn(
   const boxes: TileBox[] = [];
 
   for (const band of eligible) {
-    const bandH = band.y2 - band.y1 + 1;
+    const bandH = band.end - band.start + 1;
     if (bandH < minTileH) continue;
     // The trainer/name banner sits half a card tall directly ABOVE the first
     // card, and on photographed screens the "black" gap between them reads as
@@ -237,7 +225,7 @@ function boxesFromPanelColumn(
       for (let i = 0; i < count; i++) {
         boxes.push({
           x: expandedX,
-          y: band.y2 + 1 - (count - i) * tileH,
+          y: band.end + 1 - (count - i) * tileH,
           w: expandedRight - expandedX + 1,
           h: tileH,
         });
@@ -246,14 +234,14 @@ function boxesFromPanelColumn(
     }
     const count = Math.max(1, Math.round(bandH / tileH));
     if (count === 1) {
-      boxes.push({ x: expandedX, y: band.y1, w: expandedRight - expandedX + 1, h: bandH });
+      boxes.push({ x: expandedX, y: band.start, w: expandedRight - expandedX + 1, h: bandH });
       continue;
     }
     const gap = Math.max(0, (bandH - count * tileH) / Math.max(1, count - 1));
     for (let i = 0; i < count; i++) {
       boxes.push({
         x: expandedX,
-        y: Math.round(band.y1 + i * (tileH + gap)),
+        y: Math.round(band.start + i * (tileH + gap)),
         w: expandedRight - expandedX + 1,
         h: tileH,
       });
@@ -265,29 +253,29 @@ function boxesFromPanelColumn(
   return boxes.slice(0, 6);
 }
 
-function detectOpponentTilesFromPanelColumn(img: RgbaImage): TileBox[] {
-  const column = findRightmostPanelColumn(img);
-  return column ? boxesFromPanelColumn(img, column) : [];
-}
-
-function detectOpponentTilesFromEmbeddedPanelColumn(img: RgbaImage): TileBox[] {
-  const column = findEmbeddedPanelColumn(img);
-  return column ? boxesFromPanelColumn(img, column, isEmbeddedPanelRowPixel) : [];
+function fallbackTilesFromMask(img: RgbaImage, mask: Uint8Array, side: 'left' | 'right'): TileBox[] {
+  const minArea = Math.max(50, Math.floor(img.width * img.height * 0.0005));
+  const boxes = connectedComponents(mask, img.width, img.height, minArea)
+    .filter((b) => b.w > img.width * 0.08 && b.h > img.height * 0.03 && b.w / b.h > 1.1 && b.w / b.h < 8)
+    .filter((b) => (side === 'right' ? b.x + b.w / 2 > img.width * 0.5 : b.x + b.w / 2 < img.width * 0.5));
+  boxes.sort((a, b) => a.y - b.y);
+  if (boxes.length >= 4 && boxes[0].y > img.height * 0.35) return [];
+  return boxes;
 }
 
 export function detectOpponentTiles(img: RgbaImage, opts: RedOpts = RED): TileBox[] {
-  const panelBoxes = detectOpponentTilesFromPanelColumn(img);
+  const mainCol = findPanelColumn(img, 0.08, 0.1, 3, 'right', isOpponentPanelColumnPixel);
+  const panelBoxes = mainCol ? boxesFromPanelColumn(img, mainCol) : [];
   if (panelBoxes.length >= 4) return panelBoxes;
-  const embeddedPanelBoxes = detectOpponentTilesFromEmbeddedPanelColumn(img);
+
+  const embeddedCol = findPanelColumn(
+    img, 0.03, 0.055, Math.max(3, Math.round(img.width * 0.025)), 'right', isOpponentPanelColumnPixel,
+  );
+  const embeddedPanelBoxes = embeddedCol ? boxesFromPanelColumn(img, embeddedCol, isEmbeddedPanelRowPixel) : [];
   if (embeddedPanelBoxes.length >= 6) return embeddedPanelBoxes;
 
-  const minArea = Math.max(50, Math.floor(img.width * img.height * 0.0005));
-  let boxes = connectedComponents(redMask(img, opts), img.width, img.height, minArea)
-    .filter((b) => b.w > img.width * 0.08 && b.h > img.height * 0.03 && b.w / b.h > 1.1 && b.w / b.h < 8)
-    .filter((b) => b.x + b.w / 2 > img.width * 0.5); // opponent column is on the right
-  boxes.sort((a, b) => a.y - b.y);
-  if (boxes.length >= 4 && boxes[0].y > img.height * 0.35) return [];
-  return boxes.slice(0, 6);
+  const mask = buildPixelMask(img, (r, g, b) => isRedPixel(r, g, b, opts), true);
+  return fallbackTilesFromMask(img, mask, 'right').slice(0, 6);
 }
 
 function isPlayerPanelColumnPixel(r: number, g: number, b: number): boolean {
@@ -315,21 +303,11 @@ function isPlayerPanelRowPixel(r: number, g: number, b: number): boolean {
   return purple || isPlayerCardStatePixel(r, g, b);
 }
 
-function playerMask(img: RgbaImage): Uint8Array {
-  const mask = new Uint8Array(img.width * img.height);
-  for (let p = 0; p < mask.length; p++) {
-    const i = p * 4;
-    if (img.data[i + 3] > 0 && isPlayerCardStatePixel(img.data[i], img.data[i + 1], img.data[i + 2])) mask[p] = 1;
-  }
-  return mask;
-}
-
 // The player name banner is the same purple as the cards but noticeably
 // shorter — drop bands well under the median tile height.
 function dropShortTiles(boxes: TileBox[]): TileBox[] {
   if (boxes.length < 2) return boxes;
-  const hs = boxes.map((b) => b.h).sort((a, b) => a - b);
-  const med = hs[Math.floor(hs.length / 2)];
+  const med = median(boxes.map((b) => b.h))!;
   return boxes.filter((b) => b.h >= med * 0.75);
 }
 
@@ -354,13 +332,8 @@ export function detectPlayerTiles(img: RgbaImage): TileBox[] {
     (variants[0].length >= variants[1].length ? variants[0] : variants[1]);
   if (panelBoxes.length >= 4) return panelBoxes.slice(0, 6);
 
-  const minArea = Math.max(50, Math.floor(img.width * img.height * 0.0005));
-  const boxes = connectedComponents(playerMask(img), img.width, img.height, minArea)
-    .filter((b) => b.w > img.width * 0.08 && b.h > img.height * 0.03 && b.w / b.h > 1.1 && b.w / b.h < 8)
-    .filter((b) => b.x + b.w / 2 < img.width * 0.5); // player column is on the left
-  boxes.sort((a, b) => a.y - b.y);
-  if (boxes.length >= 4 && boxes[0].y > img.height * 0.35) return [];
-  return dropShortTiles(boxes).slice(0, 6);
+  const mask = buildPixelMask(img, isPlayerCardStatePixel, true);
+  return dropShortTiles(fallbackTilesFromMask(img, mask, 'left')).slice(0, 6);
 }
 
 function isOpponentCardPixel(r: number, g: number, b: number): boolean {
@@ -393,6 +366,23 @@ function runsOf(flags: boolean[], maxGap: number): Array<{ start: number; end: n
   }
   if (cur) runs.push(cur);
   return runs;
+}
+
+function collectColumnFlags(
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  isContent: (x: number, y: number) => boolean | number,
+): boolean[] {
+  const flags: boolean[] = [];
+  const threshold = (y1 - y0) * 0.15;
+  for (let x = x0; x < x1; x++) {
+    let cnt = 0;
+    for (let y = y0; y < y1; y++) if (isContent(x, y)) cnt++;
+    flags.push(cnt > threshold);
+  }
+  return flags;
 }
 
 /**
@@ -490,12 +480,7 @@ function scanCard(
   // the icons and would otherwise bridge the gap between them.
   const splitsIntoBlocks = (r: RunInfo): boolean => {
     const yTop = y0 + Math.ceil(yspan * 0.55);
-    const topFlags: boolean[] = [];
-    for (let x = x0 + r.start; x <= x0 + r.end; x++) {
-      let cnt = 0;
-      for (let y = y0; y < yTop; y++) if (isContent(x, y)) cnt++;
-      topFlags.push(cnt > (yTop - y0) * 0.15);
-    }
+    const topFlags = collectColumnFlags(x0 + r.start, x0 + r.end + 1, y0, yTop, isContent);
     const sub = runsOf(topFlags, 1).filter((s) => s.end - s.start + 1 >= tile.h * 0.2);
     return sub.length >= 2;
   };
@@ -515,14 +500,7 @@ function centeredBox(cx: number, tile: TileBox, bounds: Size): TileBox {
   const side = Math.round(tile.h * 1.35);
   // Vertically the sprite fills the card and overflows slightly upward.
   const cy = tile.y + tile.h / 2 - Math.round(tile.h * 0.05);
-  const x = Math.max(0, Math.min(Math.round(cx - side / 2), bounds.w - 1));
-  const y = Math.max(0, Math.min(Math.round(cy - side / 2), bounds.h - 1));
-  return {
-    x,
-    y,
-    w: Math.max(1, Math.min(side, bounds.w - x)),
-    h: Math.max(1, Math.min(side, bounds.h - y)),
-  };
+  return clampBox({ x: Math.round(cx - side / 2), y: Math.round(cy - side / 2), w: side, h: side }, bounds);
 }
 
 const widest = (runs: RunInfo[]): RunInfo | null =>
@@ -642,13 +620,7 @@ export function refineSpritePanelBox(
   const y1 = Math.min(img.height, panel.y + Math.round(panel.h * 0.60));
   if (x1 - x0 < 4 || y1 - y0 < 4) return coarse;
 
-  const colFlags: boolean[] = [];
-  for (let x = x0; x < x1; x++) {
-    let cnt = 0;
-    for (let y = y0; y < y1; y++) if (isContent(x, y)) cnt++;
-    colFlags.push(cnt > (y1 - y0) * 0.15);
-  }
-  const colRuns = runsOf(colFlags, 3);
+  const colRuns = runsOf(collectColumnFlags(x0, x1, y0, y1, isContent), 3);
   if (colRuns.length === 0) return coarse;
   const widestCol = colRuns.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a));
   let bx0 = x0 + widestCol.start;
@@ -680,14 +652,9 @@ export function refineSpritePanelBox(
   // re-pick walks the box onto the nickname text / item icons).
   const bandH = by1 - by0;
   if (bandH >= 4 && bx1 - bx0 < bandH * 0.7) {
-    const colFlags2: boolean[] = [];
-    for (let x = x0; x < x1; x++) {
-      let cnt = 0;
-      for (let y = by0; y < by1; y++) if (isContent(x, y)) cnt++;
-      colFlags2.push(cnt > bandH * 0.15);
-    }
     const seed = (bx0 + bx1) / 2 - x0;
-    const run2 = runsOf(colFlags2, 3).find((r) => r.start <= seed && seed <= r.end);
+    const run2 = runsOf(collectColumnFlags(x0, x1, by0, by1, isContent), 3)
+      .find((r) => r.start <= seed && seed <= r.end);
     if (run2) {
       bx0 = Math.max(x0 + run2.start, bx0 - bandH);
       bx1 = Math.min(x0 + run2.end + 1, bx1 + bandH);

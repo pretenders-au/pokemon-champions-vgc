@@ -68,11 +68,8 @@ const TeamDetailPage: React.FC = () => {
       <TeamExportModal
         isOpen={modals.isModalOpen('export')}
         onClose={() => modals.closeModal('export')}
-        teamName={team.name}
-        members={team.members.map(m => ({
-          configuration: m.configuration,
-          speciesName: pokemonList.find(p => p.id === m.configuration.selectedId)?.nameEn || 'Unknown'
-        }))}
+        team={team}
+        pokemonList={pokemonList}
       />
 
       <ShowdownExportModal

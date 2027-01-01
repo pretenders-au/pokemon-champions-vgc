@@ -6,14 +6,15 @@ import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import type { TeamWithMembers } from '@/db/repositories/team.repo';
 import { parseShowdownTeam } from '@/features/pokemon/utils/showdown-parser';
 import { resolveSet, resolveSetWith, toConfig, KIND_LABEL, type Resolution } from '@/features/pokemon/utils/showdown-import';
-import { appDex } from '@/features/pokemon/utils/appDex';
+import { addedPokemon, appDex } from '@/features/pokemon/utils/appDex';
 import { fetchTeamFromUrl } from '@/services/paste-fetcher';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { ArenaPlayerScanReview, LazyView } from '@/components/templates/LazyView';
 import { ArenaReviewMon } from './ArenaReviewMon';
+import { typeChip } from './cardParts';
 import PokemonSearchSelect from '@/components/molecules/PokemonSearchSelect';
-import { pokemonRepository } from '@/db/repositories/pokemon.repo';
-import { natureArrows, NEUTRAL_NATURE } from '@/features/pokemon/utils/pokemon-natures';
+import { natureArrows } from '@/features/pokemon/utils/pokemon-natures';
+import { spSpread } from '@/features/pokemon/utils/stats';
 
 export interface ArenaAddTeamProps {
   pokemonList: PokemonBaseStats[];
@@ -38,18 +39,6 @@ const METHODS: { key: Method; label: string }[] = [
   { key: 'build', label: 'Build' },
   { key: 'scan', label: 'Scan' },
 ];
-const SP_FIELDS: [keyof PokemonConfig, string][] = [
-  ['spHp', 'H'], ['spAtk', 'A'], ['spDef', 'B'], ['spSpa', 'C'], ['spSpd', 'D'], ['spSpe', 'S'],
-];
-
-function typeChip(type: string): React.CSSProperties {
-  const c = `var(--type-${type})`;
-  return {
-    display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 7px', borderRadius: 'var(--r-xs)',
-    fontFamily: 'var(--font-ui)', fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap',
-    color: c, background: `color-mix(in srgb, ${c} 15%, transparent)`, border: `1px solid color-mix(in srgb, ${c} 38%, transparent)`,
-  };
-}
 
 const seg = (active: boolean): React.CSSProperties => ({
   padding: '5px 12px', borderRadius: 'var(--r-pill)', cursor: 'pointer', border: 'none',
@@ -124,18 +113,8 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
   // Build tab: append a picked species as a default config (0 SP, Hardy, first ability).
   const addPokemon = async (p: PokemonBaseStats) => {
     if (builtConfigs.length >= 6) return;
-    let abilities: string[] = [];
-    try { abilities = await pokemonRepository.getPokemonAbilities(p.id); } catch (e) { console.error('[add-team] abilities', e); }
-    setBuiltConfigs((prev) => prev.length >= 6 ? prev : [...prev, {
-      selectedId: p.id, type1: p.type1, type2: p.type2,
-      baseHp: p.baseHp, baseAtk: p.baseAttack, baseDef: p.baseDefense,
-      baseSpa: p.baseSpAtk, baseSpd: p.baseSpDef, baseSpe: p.baseSpeed,
-      spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
-      nature: NEUTRAL_NATURE,
-      moves: [null, null, null, null], activeMoveIndex: 0,
-      abilities, activeAbility: abilities[0] ?? null,
-      item: null, hpPercent: 100, isTypeOverridden: false,
-    }]);
+    const added = await addedPokemon(p);
+    setBuiltConfigs((prev) => (prev.length >= 6 ? prev : [...prev, added]));
     setAdderKey((k) => k + 1);
   };
   const removeBuilt = (i: number) => setBuiltConfigs((prev) => prev.filter((_, j) => j !== i));
@@ -284,7 +263,7 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
                 {displayConfigs.map((cfg, i) => {
                   const isEdited = !showsBuilt && edited[pasted[i].key] != null;
                   const natureStr = natureArrows(cfg.nature);
-                  const spStr = SP_FIELDS.filter(([k]) => (cfg[k] as number) > 0).map(([k, l]) => `${l} ${cfg[k]}`).join(' · ');
+                  const spStr = spSpread(cfg).join(' · ');
                   return (
                     <div key={i} style={{ position: 'relative', minWidth: 0 }}>
                     <button onClick={() => setEditIndex(i)} title="Edit stats & moves" style={{ display: 'flex', flexDirection: 'column', gap: 7, width: '100%', padding: 10, borderRadius: 'var(--r-md)', textAlign: 'left', cursor: 'pointer', background: 'var(--surface-card)', border: `1px solid ${isEdited ? 'var(--accent-soft-line)' : 'var(--line-1)'}`, minWidth: 0 }}>
@@ -324,7 +303,7 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
                       {/* moves — 2-column grid */}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
                         {cfg.moves.filter((mv): mv is NonNullable<typeof mv> => !!mv?.nameEn).map((mv, mi) => (
-                          <span key={mi} style={{ ...typeChip(REVERSE_TYPE_IDS[mv.typeId] ?? 'normal'), width: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{mv.nameEn}</span>
+                          <span key={mi} style={{ ...typeChip(REVERSE_TYPE_IDS[mv.typeId] ?? 'normal'), height: 20, padding: '0 7px', fontSize: 10, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{mv.nameEn}</span>
                         ))}
                       </div>
                     </button>

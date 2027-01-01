@@ -1,8 +1,7 @@
 import React from 'react';
 import PokemonImage from '@/components/atoms/PokemonImage';
-import StatValue from '@/components/molecules/StatValue';
 
-interface StatGridItemProps {
+export interface PokemonWithSpeeds {
   id: number;
   name: string;
   nameZh: string | null;
@@ -11,19 +10,14 @@ interface StatGridItemProps {
   maxNeutral: number;
   uninvested: number;
   minMinus: number;
+}
+
+interface StatGridItemProps {
+  pokemon: PokemonWithSpeeds;
   onSelect: (id: number) => void;
 }
 
-const StatGridItem: React.FC<StatGridItemProps> = ({ 
-  id, 
-  name, 
-  nameZh,
-  baseSpeed,
-  maxPlus, 
-  maxNeutral, 
-  minMinus,
-  onSelect
-}) => {
+const StatGridItem: React.FC<StatGridItemProps> = ({ pokemon: { id, name, nameZh, maxPlus, maxNeutral, minMinus }, onSelect }) => {
   return (
     <div 
       className="flex flex-col p-3 border border-line rounded-md hover:bg-raise transition-colors cursor-pointer bg-card"
@@ -46,15 +40,15 @@ const StatGridItem: React.FC<StatGridItemProps> = ({
       <div className="grid grid-cols-3 gap-2 mt-auto border-t border-line pt-2">
         <div className="text-center flex flex-col justify-between">
           <span className="text-[10px] text-ink-4 uppercase tracking-wider mb-0.5">Max+</span>
-          <StatValue value={maxPlus} colorVariant="red" isBold />
+          <span className="font-display text-danger font-bold">{maxPlus}</span>
         </div>
         <div className="text-center flex flex-col justify-between">
           <span className="text-[10px] text-ink-4 uppercase tracking-wider mb-0.5">Max</span>
-          <StatValue value={maxNeutral} colorVariant="orange" isBold />
+          <span className="font-display text-field font-bold">{maxNeutral}</span>
         </div>
         <div className="text-center flex flex-col justify-between">
           <span className="text-[10px] text-ink-4 uppercase tracking-wider mb-0.5">Min-</span>
-          <StatValue value={minMinus} colorVariant="blue" />
+          <span className="font-display text-accent font-medium">{minMinus}</span>
         </div>
       </div>
     </div>

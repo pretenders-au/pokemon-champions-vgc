@@ -1,5 +1,6 @@
 // src/features/scan/battleDetection.ts
-import { connectedComponents } from './segmentation';
+import { connectedComponents, median } from './segmentation';
+import { clampBox } from './cropMath';
 import type { RgbaImage, TileBox } from './types';
 
 export type BattleSide = 'opponent' | 'player';
@@ -69,17 +70,6 @@ export function detectBattlePanels(img: RgbaImage, side: BattleSide): TileBox[] 
   return panelsFor(img, { ...cfg, isPanelPixel: isDarkOpponentPlatePixel });
 }
 
-function clampBox(box: TileBox, img: RgbaImage): TileBox {
-  const x = Math.max(0, Math.min(img.width - 1, box.x));
-  const y = Math.max(0, Math.min(img.height - 1, box.y));
-  return {
-    x,
-    y,
-    w: Math.max(1, Math.min(box.w, img.width - x)),
-    h: Math.max(1, Math.min(box.h, img.height - y)),
-  };
-}
-
 function battleIconCropSize(panel: TileBox): number {
   const normalPanelSize = panel.h * 1.2;
   const embeddedPanelSize = Math.min(panel.h * 4, panel.w * 0.48);
@@ -93,7 +83,7 @@ export function battleIconFromPanel(panel: TileBox, img: RgbaImage): TileBox {
     y: panel.y - Math.round((size - panel.h) * 0.25),
     w: size,
     h: size,
-  }, img);
+  }, { w: img.width, h: img.height });
 }
 
 /**
@@ -112,9 +102,8 @@ function badgeBoxFromPanel(mask: Uint8Array, imgW: number, panel: TileBox): Tile
     }
     ext.push(top < 0 ? 0 : bot - top + 1);
   }
-  const nonZero = ext.filter((e) => e > 0).sort((a, b) => a - b);
-  if (nonZero.length === 0) return null;
-  const med = nonZero[Math.floor(nonZero.length / 2)];
+  const med = median(ext.filter((e) => e > 0));
+  if (med === null) return null;
 
   let start = -1;
   for (let i = 0; i <= ext.length; i++) {
@@ -146,7 +135,7 @@ function iconBoxFromBadge(badge: TileBox, img: RgbaImage): TileBox {
     y: Math.round(badge.y + badge.h / 2 - side * 0.55),
     w: side,
     h: side,
-  }, img);
+  }, { w: img.width, h: img.height });
 }
 
 // The badge can also be a DETACHED blob (the plate blob fragments on angled /

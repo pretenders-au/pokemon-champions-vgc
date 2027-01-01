@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Badge, Button, Icon, Sprite, ItemIcon, TypeBadge, Sheet, type IconName } from '@/design-system/arena';
+import { Card, Badge, Button, Icon, Sprite, ItemIcon, TypeBadge, Sheet } from '@/design-system/arena';
 import type { TeamWithMembers } from '@/db/repositories/team.repo';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import { ArenaPokemonPicker } from '@/features/damage-calculator/components/mobile/ArenaPokemonPicker';
+import { CardActions } from './cardParts';
 
 export interface ArenaTeamDetailProps {
   team: TeamWithMembers;
@@ -23,11 +24,6 @@ const MemberCard: React.FC<{
   onEdit: () => void; onExport: () => void; onRemove: () => void;
 }> = ({ member, speciesName, onEdit, onExport, onRemove }) => {
   const { configuration: c } = member;
-  const footerActions: { label: string; icon: IconName; tone: string; onClick: () => void }[] = [
-    { label: 'Edit', icon: 'pencil', tone: 'var(--ink-2)', onClick: onEdit },
-    { label: 'Export', icon: 'share', tone: 'var(--ink-2)', onClick: onExport },
-    { label: 'Remove', icon: 'trash-2', tone: 'var(--danger)', onClick: onRemove },
-  ];
 
   return (
     <Card padded={false} style={{ overflow: 'hidden' }}>
@@ -69,18 +65,7 @@ const MemberCard: React.FC<{
           ))}
         </div>
       </div>
-      <div style={{ display: 'flex', borderTop: '1px solid var(--line-1)' }}>
-        {footerActions.map((a, i) => (
-          <button key={a.label} onClick={a.onClick} style={{
-            flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-            height: 46, background: 'transparent', border: 'none',
-            borderLeft: i ? '1px solid var(--line-1)' : 'none', cursor: 'pointer',
-            color: a.tone, fontFamily: 'var(--font-ui)', fontSize: 13, fontWeight: 700,
-          }}>
-            <Icon name={a.icon} size={15} color={a.tone} />{a.label}
-          </button>
-        ))}
-      </div>
+      <CardActions onEdit={onEdit} onExport={onExport} onRemove={onRemove} removeLabel="Remove" />
     </Card>
   );
 };
