@@ -1,5 +1,5 @@
 // src/features/scan/classifier.ts
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/wasm';
 import type { Candidate, RgbaImage } from './types';
 
 export function softmax(logits: Float32Array | number[]): number[] {
@@ -74,11 +74,10 @@ async function loadClassifierUncached(baseUrl: string): Promise<Classifier | nul
   if (!classesRes.ok) throw new Error(`classes.json not found (HTTP ${classesRes.status})`);
   const classes: number[] = await classesRes.json();
 
-  // Fully-qualified URL: Vite's dev-server import analysis injects "?import" into
-  // root-relative dynamic imports (breaking ORT's runtime .mjs load), but leaves
-  // absolute http(s) URLs untouched. Also correct in production and in the
-  // Capacitor WebView (both serve from their own origin).
-  ort.env.wasm.wasmPaths = new URL(`${baseUrl}ort/`, window.location.origin).href;
+  // Override only the binary. The wasm entry already bundles its JS loader.
+  ort.env.wasm.wasmPaths = {
+    wasm: new URL(`${baseUrl}ort/ort-wasm-simd-threaded.wasm`, window.location.origin).href,
+  };
   ort.env.wasm.numThreads = 1;
 
   const session = await ort.InferenceSession.create(`${baseUrl}models/pokemon-sprite-net/model.onnx`);
@@ -88,6 +87,9 @@ async function loadClassifierUncached(baseUrl: string): Promise<Classifier | nul
   return {
     classes,
     async classify(img: RgbaImage, legalIds: Set<number>, topN = 3): Promise<Candidate[]> {
+      // WASM inference runs synchronously. Let the browser handle pending
+      // input and paint between sprites on platforms with a task scheduler.
+      await globalThis.scheduler?.yield?.();
       const chw = resizeBilinearRgb(img, INPUT_SIZE);
       const tensor = new ort.Tensor('float32', chw, [1, 3, INPUT_SIZE, INPUT_SIZE]);
       const outputs = await session.run({ input: tensor });

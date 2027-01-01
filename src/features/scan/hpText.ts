@@ -529,6 +529,40 @@ export interface GlyphCosts {
   dists: Map<string, number>;
 }
 
+// The difference between sums of a block of pixels cannot exceed the sum
+// of their absolute differences. Use this lower bound to reject templates
+// that cannot improve the current best for their character.
+function blockSums(bits: Uint8Array): Uint8Array {
+  // 2x2 blocks of a normalized glyph. At most 4 * QUANT per block.
+  const sums = new Uint8Array(GLYPH_SIZE * GLYPH_SIZE / 4);
+  for (let y = 0; y < GLYPH_SIZE; y++) for (let x = 0; x < GLYPH_SIZE; x++) {
+    sums[(y >> 1) * (GLYPH_SIZE / 2) + (x >> 1)] += bits[y * GLYPH_SIZE + x];
+  }
+  return sums;
+}
+
+function difference(a: Uint8Array, b: Uint8Array): number {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum;
+}
+
+interface DecodedGlyph { char: string; hFrac: number; bits: Uint8Array; sums: Uint8Array }
+const decoded = new WeakMap<GlyphTemplate[], DecodedGlyph[]>();
+
+function decodedTemplates(templates: GlyphTemplate[]) {
+  let rows = decoded.get(templates);
+  if (!rows) {
+    rows = templates.map(t => {
+      const bits = new Uint8Array(t.bits.length);
+      for (let i = 0; i < bits.length; i++) bits[i] = t.bits.charCodeAt(i) - 48;
+      return { char: t.char, hFrac: t.hFrac, bits, sums: blockSums(bits) };
+    });
+    decoded.set(templates, rows);
+  }
+  return rows;
+}
+
 export function charDistances(
   bits: Uint8Array,
   hFrac: number,
@@ -537,17 +571,17 @@ export function charDistances(
 ): Map<string, number> {
   const dists = new Map<string, number>();
   const norm = bits.length * QUANT;
-  for (const template of templates) {
+  const sums = blockSums(bits);
+  for (const template of decodedTemplates(templates)) {
     if (template.bits.length !== bits.length) continue;
     if (Math.abs(template.hFrac - hFrac) > 0.25) continue;
     if (!plausibleGlyphShape(template.char, box)) continue;
-    let sum = 0;
-    for (let i = 0; i < bits.length; i++) {
-      sum += Math.abs(bits[i] - (template.bits.charCodeAt(i) - 48));
-    }
-    const dist = sum / norm;
-    if (dist < (dists.get(template.char) ?? Infinity)) dists.set(template.char, dist);
+    const best = dists.get(template.char) ?? Infinity;
+    if (difference(sums, template.sums) >= best) continue;
+    const sum = difference(bits, template.bits);
+    if (sum < best) dists.set(template.char, sum);
   }
+  for (const [char, sum] of dists) dists.set(char, sum / norm);
   return dists;
 }
 
@@ -644,17 +678,20 @@ export function readHpFromPanel(
       }
       // Costs depend on the box AND the window's line height (hFrac gate).
       const costCache = new Map<string, GlyphCosts>();
+      const costsFor = (boxes: TileBox[]) => {
+        const lineH = Math.max(...boxes.map((b) => b.h));
+        return boxes.map((box) => {
+          const key = `${box.x},${box.y},${box.w},${box.h}:${lineH}`;
+          const cached = costCache.get(key);
+          if (cached) return cached;
+          const costs = { box, dists: charDistances(normalizeGlyph(mask, box), box.h / lineH, box, templates) };
+          costCache.set(key, costs);
+          return costs;
+        });
+      };
       for (const window of windows) {
         for (const variant of tailMergeVariants(window)) {
-          const lineH = Math.max(...variant.map((b) => b.h));
-          const glyphs = variant.map((box) => {
-            const key = `${box.x},${box.y},${box.w},${box.h}:${lineH}`;
-            const cached = costCache.get(key);
-            if (cached) return cached;
-            const costs: GlyphCosts = { box, dists: charDistances(normalizeGlyph(mask, box), box.h / lineH, box, templates) };
-            costCache.set(key, costs);
-            return costs;
-          });
+          const glyphs = costsFor(variant);
           let cands = decodeWindow(glyphs);
           // A box whose shape fits no character invalidates the window (by
           // design) — but it is often a SPLIT piece of its neighbor. Offer
@@ -668,12 +705,7 @@ export function readHpFromPanel(
                 const lo = Math.min(bad, j);
                 const repaired = [...variant];
                 repaired.splice(lo, 2, mergeBoxes(variant[lo], variant[lo + 1]));
-                const lineH2 = Math.max(...repaired.map((b) => b.h));
-                const glyphs2 = repaired.map((box) => ({
-                  box,
-                  dists: charDistances(normalizeGlyph(mask, box), box.h / lineH2, box, templates),
-                }));
-                cands = cands.concat(decodeWindow(glyphs2));
+                cands = cands.concat(decodeWindow(costsFor(repaired)));
               }
             }
           }

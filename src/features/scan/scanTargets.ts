@@ -48,11 +48,14 @@ function battleTargets(
   })).filter((target) => target.box != null);
 }
 
-function teamTargets(img: RgbaImage): ScanTarget[] {
-  return [
-    ...detectOpponentSpriteBoxes(img).map((box) => ({ box, side: 'opponent' as const, hpPercent: null })),
-    ...detectPlayerSpriteBoxes(img).map((box) => ({ box, side: 'player' as const, hpPercent: null })),
-  ];
+function teamTargets(img: RgbaImage, cards: TileBox[], includePlayerPreview: boolean): ScanTarget[] {
+  const targets: ScanTarget[] = cards.map(box => ({ box, side: 'opponent', hpPercent: null }));
+  // A short column can put player cards in the overlay's first six slots,
+  // and their count also participates in choosing a fallback game rect.
+  if (includePlayerPreview || cards.length < 6) {
+    for (const box of detectPlayerSpriteBoxes(img)) targets.push({ box, side: 'player', hpPercent: null });
+  }
+  return targets;
 }
 
 // Real battle plates sit side by side on one row; a name banner plus a
@@ -82,7 +85,7 @@ function isCardColumn(cards: TileBox[]): boolean {
   return xs.filter((x) => Math.abs(x - medX) <= tol).length >= 4;
 }
 
-function detect(img: RgbaImage): { mode: ScanMode; targets: ScanTarget[] } {
+function detect(img: RgbaImage, includePlayerPreview: boolean): { mode: ScanMode; targets: ScanTarget[] } {
   // Rung 1: the opponent plate pair — unchanged, zero regression risk.
   const oppPanels = detectBattlePanels(img, 'opponent');
   if (isPlatePairRow(oppPanels)) {
@@ -93,10 +96,9 @@ function detect(img: RgbaImage): { mode: ScanMode; targets: ScanTarget[] } {
   // clipped magenta top card can otherwise masquerade as a plate). The >=4
   // opponent cards must form an aligned COLUMN: battle-frame magenta noise
   // also reaches the count but scatters horizontally, so it must not win here.
-  const team = teamTargets(img);
-  const oppCards = team.filter((t) => t.side === 'opponent').map((t) => t.box);
+  const oppCards = detectOpponentSpriteBoxes(img);
   if (isCardColumn(oppCards)) {
-    return { mode: 'team', targets: team };
+    return { mode: 'team', targets: teamTargets(img, oppCards, includePlayerPreview) };
   }
   // Rung 3: any panel on EITHER side verified as a real battle plate (HP
   // bar strip / readable HP) wins battle mode. Only verified panels become
@@ -110,7 +112,7 @@ function detect(img: RgbaImage): { mode: ScanMode; targets: ScanTarget[] } {
     };
   }
   // Rung 4: today's fallback.
-  return { mode: 'team', targets: team };
+  return { mode: 'team', targets: teamTargets(img, oppCards, includePlayerPreview) };
 }
 
 // Full-frame team screenshots find >=4 opponent cards; battle frames find 2
@@ -120,8 +122,8 @@ function isConfident(result: { mode: ScanMode; targets: ScanTarget[] }): boolean
   return result.targets.filter((t) => t.side === 'opponent').length >= 4;
 }
 
-export function detectScanTargets(img: RgbaImage, allowInfer = true): ScanDetection {
-  const fast = detect(img);
+export function detectScanTargets(img: RgbaImage, allowInfer = true, includePlayerPreview = true): ScanDetection {
+  const fast = detect(img, includePlayerPreview);
   if (isConfident(fast) || !allowInfer) return { ...fast, gameRect: null };
 
   // Try candidate game rects strongest-anchor-first; the first one whose
@@ -133,7 +135,7 @@ export function detectScanTargets(img: RgbaImage, allowInfer = true): ScanDetect
   // scan latency becomes visible.
   let fallback: ScanDetection | null = null;
   for (const rect of inferGameRectCandidates(img)) {
-    const inner = detect(cropImage(img, rect));
+    const inner = detect(cropImage(img, rect), includePlayerPreview);
     const shifted: ScanDetection = {
       mode: inner.mode,
       gameRect: rect,

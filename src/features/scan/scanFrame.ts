@@ -2,7 +2,7 @@ import { scanTeamImage as realScan } from './scanImage';
 import { loadReferenceDescriptors, filterByFormatLegal } from './referenceData';
 import { blobToRgbaImage as realLoad } from './imageLoading';
 import { cropImage } from './segmentation';
-import { detectScanTargets, type ScanDetection, type ScanMode } from './scanTargets';
+import { detectScanTargets, type ScanMode } from './scanTargets';
 import { computeDescriptor } from './fingerprint';
 import { matchTile } from './match';
 import { loadClassifier, type Classifier } from './classifier';
@@ -22,7 +22,7 @@ export interface TeamScanDeps {
   loadRefs: () => Promise<ReferenceEntry[]>;
   blobToRgbaImage: (blob: Blob) => Promise<RgbaImage>;
   scanTeamImage: (img: RgbaImage, refs: ReferenceEntry[], topN: number) => SlotResult[];
-  detectScanTargets?: (img: RgbaImage) => ScanDetection;
+  detectScanTargets?: typeof detectScanTargets;
   cropImage?: (img: RgbaImage, box: TileBox) => RgbaImage;
   matchTile?: (img: RgbaImage, refs: ReferenceEntry[], topN: number) => Candidate[];
   loadClassifier?: () => Promise<Classifier | null>;
@@ -51,15 +51,17 @@ export async function scanFrame(
   image: RgbaImage,
   legalIds: LegalIdsBySide,
   deps: TeamScanDeps = DEFAULT_DEPS,
+  includePlayerPreview = false,
 ): Promise<ScanFrameResult> {
   const engine = getEngineSetting();
   const resolve = (side: ScanSide | undefined, mode: ScanMode | null): Set<number> =>
     typeof legalIds === 'function' ? legalIds(side, mode) : legalIds;
-  const allRefs = await deps.loadRefs();
+  let allRefs: ReferenceEntry[] | undefined;
   // Descriptor references are filtered per resolved mask; the cache keeps the
   // plain-Set path to a single filter pass, exactly as before.
   const refsCache = new Map<Set<number>, ReferenceEntry[]>();
-  const refsFor = (set: Set<number>): ReferenceEntry[] => {
+  const refsFor = async (set: Set<number>): Promise<ReferenceEntry[]> => {
+    allRefs ??= await deps.loadRefs();
     let r = refsCache.get(set);
     if (!r) { r = filterByFormatLegal(allRefs, set); refsCache.set(set, r); }
     return r;
@@ -76,7 +78,7 @@ export async function scanFrame(
 
   if (engine === 'descriptor' || (engine !== 'classifier' && !hasTargetPipelineDeps)) {
     console.log('[scan] engine: descriptor');
-    return { mode: null, slots: deps.scanTeamImage(image, refsFor(resolve(undefined, null)), 3) };
+    return { mode: null, slots: deps.scanTeamImage(image, await refsFor(resolve(undefined, null)), 3) };
   }
 
   const detectTargets = deps.detectScanTargets ?? DEFAULT_DEPS.detectScanTargets;
@@ -84,20 +86,26 @@ export async function scanFrame(
   const matchTileFn = deps.matchTile ?? DEFAULT_DEPS.matchTile;
   const loadClassifierFn = deps.loadClassifier ?? DEFAULT_DEPS.loadClassifier;
 
-  const classifier = await loadClassifierFn();
-  const { mode, targets } = detectTargets(image);
+  const loading = loadClassifierFn();
+  const { mode, targets } = detectTargets(image, true, includePlayerPreview);
+  const classifier = await loading;
   // Crops are kept (for correction capture) only when the whole opponent column was found:
   // with a card missed, boxes straddle two cards and slot N is no longer card N, so a
   // re-pick made by card position would label the wrong pixels.
   const keepCrops = mode === 'team' && targets.filter((t) => t.side === 'opponent').length === 6;
   const slots: SlotResult[] = [];
   for (const { box, side, hpPercent } of targets) {
+    // Team targets are opponent-first. The overlay shows the first six and
+    // routes empty scans by checking *all* candidates. Import can reveal
+    // later slots after a removal, so it always requests both sides.
+    if (!includePlayerPreview && mode === 'team' && side === 'player' &&
+        slots.length >= 6 && slots.some(s => s.candidates.length > 0)) break;
     const tile = crop(image, box);
     const mask = resolve(side, mode);
     const classifierCandidates = classifier ? await classifier.classify(tile, mask, 3) : [];
     const useDescriptorFallback =
       engine === 'auto' && (!classifier || (classifierCandidates[0]?.score ?? 0) < CLASSIFIER_CONFIDENCE_THRESHOLD);
-    const candidates = useDescriptorFallback ? matchTileFn(tile, refsFor(mask), 3) : classifierCandidates;
+    const candidates = useDescriptorFallback ? matchTileFn(tile, await refsFor(mask), 3) : classifierCandidates;
     slots.push({ box, side, hpPercent, candidates, ...(keepCrops && { crop: tile }) });
   }
   console.log(`[scan] mode: ${mode}, engine: ${classifier ? 'classifier' : 'descriptor'} (${engine})`);
@@ -110,5 +118,5 @@ export async function ingestFrame(
   deps: TeamScanDeps = DEFAULT_DEPS,
 ): Promise<ScanFrameResult> {
   const image = await deps.blobToRgbaImage(frame.blob);
-  return scanFrame(image, legalIds, deps);
+  return scanFrame(image, legalIds, deps, true);
 }

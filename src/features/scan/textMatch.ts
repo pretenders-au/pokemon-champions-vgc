@@ -2,7 +2,10 @@ import type { RgbaImage, TileBox } from './types';
 import { whiteMask, normalizeGlyph, QUANT, type BinMask } from './hpText';
 
 export interface TextShape { cols: number[]; grid: number[]; aspect: number }
-export type TextRenderer = (text: string) => BinMask;
+export interface TextRenderer {
+  (text: string): BinMask;
+  shapes?(candidates: TextCandidate[]): Array<TextShape | null>;
+}
 export interface TextCandidate { key: string; label: string }
 export interface TextMatchResult { key: string; score: number }
 
@@ -160,26 +163,47 @@ export function textShapeAt(img: RgbaImage, box: TileBox): TextShape | null {
 const FONT = '700 32px "Avenir Next", "PingFang TC", "Hiragino Sans", sans-serif'; // both renderers use the same spec
 
 export function makeTextRenderer(createCanvas: (w: number, h: number) => any): TextRenderer {
-  const cache = new Map<string, BinMask>();
-  return (text: string) => {
-    const hit = cache.get(text);
-    if (hit) return hit;
-    const measure = createCanvas(10, 10).getContext('2d');
-    measure.font = FONT;
-    const w = Math.max(8, Math.ceil(measure.measureText(text).width) + 8);
-    const h = 48;
-    const canvas = createCanvas(w, h);
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+  // One readback per strip of labels. Keep the same font, integer origins,
+  // background and measured width for each row as on a separate canvas.
+  const h = 48, batch = 16;
+  let surface: CanvasRenderingContext2D;
+  function draw(labels: string[]): BinMask[] {
+    // Explicit false keeps Chrome from switching renderers after two
+    // readbacks. That can move an antialiased pixel across the ink cutoff.
+    surface ??= createCanvas(512, batch * h).getContext('2d', { willReadFrequently: false });
+    surface.font = FONT;
+    const widths = labels.map(text => Math.max(8, Math.ceil(surface.measureText(text).width) + 8));
+    const width = Math.max(...widths), height = h * labels.length;
+    const ctx: CanvasRenderingContext2D = width <= 512 ? surface : createCanvas(width, height).getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
     ctx.font = FONT; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, 4, h / 2);
-    const data = ctx.getImageData(0, 0, w, h).data;
-    const bits = new Uint8Array(w * h);
-    for (let i = 0, p = 0; i < data.length; i += 4, p++) bits[p] = data[i] > 128 ? 1 : 0;
-    const mask = { bits, w, h };
-    cache.set(text, mask);
-    return mask;
+    labels.forEach((text, i) => ctx.fillText(text, 4, i * h + h / 2));
+    const data = ctx.getImageData(0, 0, width, height).data;
+    return widths.map((w, i) => {
+      const bits = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const row = (i * h + y) * width;
+        for (let x = 0; x < w; x++) bits[y * w + x] = data[(row + x) * 4] > 128 ? 1 : 0;
+      }
+      return { bits, w, h };
+    });
+  }
+
+  // Cache the 144-bin shapes instead of full masks, per font renderer.
+  const cache = new Map<string, TextShape | null>();
+  const render = (text: string) => draw([text])[0];
+  render.shapes = (candidates: TextCandidate[]) => {
+    const missing = candidates.map(c => c.label).filter(label => !cache.has(label));
+    for (let i = 0; i < missing.length; i += batch) {
+      draw(missing.slice(i, i + batch)).forEach((mask, j) => {
+        cache.set(missing[i + j], shapeFromMask(mask, false));
+      });
+    }
+    const shapes = candidates.map(c => cache.get(c.label)!);
+    if (cache.size >= 4096) cache.clear();
+    return shapes;
   };
+  return render;
 }
 
 export const browserTextRenderer: TextRenderer =
@@ -189,8 +213,10 @@ export function matchTextShape(
   shape: TextShape, candidates: TextCandidate[], render: TextRenderer, topN = 3,
 ): TextMatchResult[] {
   const scored: TextMatchResult[] = [];
-  for (const c of candidates) {
-    const cs = shapeFromMask(render(c.label), false);
+  const shapes = render.shapes?.(candidates);
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    const cs = shapes ? shapes[i] : shapeFromMask(render(c.label), false);
     if (!cs) continue;
     scored.push({ key: c.key, score: 1 - shapeDistance(shape, cs) });
   }
@@ -388,12 +414,13 @@ export function segmentCells(
  *  candidate's cost is its best variant — a crop degraded at one threshold
  *  (overlay bleed, antialiasing fusing strokes) often reads cleanly at
  *  another, exactly like the HP/stat readers' MASK_THRESHOLDS sweep. */
-export type CellDecoder = (k: number) => Array<Array<Map<string, number>>>;
+type CellDistances = Pick<Map<string, number>, 'get'>;
+export type CellDecoder = (k: number) => CellDistances[][];
 
 export function makeCellDecoder(rawMasks: BinMask | BinMask[], atlas: TextAtlas): CellDecoder {
   const variants = Array.isArray(rawMasks) ? rawMasks : [rawMasks];
   let prepared: Array<{ mask: BinMask; b: TileBox; blobs: CellBlob[] }> | undefined;
-  const cache = new Map<number, Array<Array<Map<string, number>>>>();
+  const cache = new Map<number, CellDistances[][]>();
   return (k: number) => {
     if (prepared === undefined) {
       prepared = [];
@@ -405,7 +432,7 @@ export function makeCellDecoder(rawMasks: BinMask | BinMask[], atlas: TextAtlas)
     }
     const hit = cache.get(k);
     if (hit !== undefined) return hit;
-    const out: Array<Array<Map<string, number>>> = [];
+    const out: CellDistances[][] = [];
     for (const { mask, b, blobs } of prepared) {
       const groups = segmentCells(mask, b, k, blobs);
       if (groups) out.push(groups.map(g => cellDistances(mask, b, g, atlas)));
@@ -415,7 +442,7 @@ export function makeCellDecoder(rawMasks: BinMask | BinMask[], atlas: TextAtlas)
   };
 }
 
-function cellDistances(mask: BinMask, b: TileBox, cell: CellBlob, atlas: TextAtlas): Map<string, number> {
+function cellDistances(mask: BinMask, b: TileBox, cell: CellBlob, atlas: TextAtlas): CellDistances {
   const dists = new Map<string, number>();
   // vertical ink bounds within the cell, then copy it out so normalizeGlyph's
   // square padding samples blank space, not the neighboring character
@@ -434,13 +461,22 @@ function cellDistances(mask: BinMask, b: TileBox, cell: CellBlob, atlas: TextAtl
   const q = normalizeGlyph({ bits, w, h }, { x: 0, y: 0, w, h });
   const hFrac = h / b.h;
   const norm = q.length * QUANT;
-  for (const [ch, t] of atlasQuant(atlas)) {
-    if (Math.abs(t.hFrac - hFrac) > HFRAC_TOL) continue;
-    let s = 0;
-    for (let i = 0; i < q.length; i++) s += Math.abs(q[i] - t.q[i]);
-    dists.set(ch, s / norm);
-  }
-  return dists;
+  // Only a few atlas characters can occur at this position in a label of
+  // this length. Share their exact costs across candidates and languages.
+  const glyphs = atlasQuant(atlas);
+  return {
+    get(ch) {
+      const hit = dists.get(ch);
+      if (hit !== undefined) return hit;
+      const t = glyphs.get(ch);
+      if (!t || Math.abs(t.hFrac - hFrac) > HFRAC_TOL) return undefined;
+      let s = 0;
+      for (let i = 0; i < q.length; i++) s += Math.abs(q[i] - t.q[i]);
+      const dist = s / norm;
+      dists.set(ch, dist);
+      return dist;
+    },
+  };
 }
 
 /** Rank candidates by mean per-cell glyph distance (score = 1 - mean).

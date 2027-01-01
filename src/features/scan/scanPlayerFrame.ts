@@ -83,7 +83,7 @@ export async function scanPlayerImage(
 ): Promise<PlayerFrameScan | null> {
   const det = detectPlayerPanels(img);
   if (!det) return null;
-  const refs = filterByFormatLegal(await deps.loadRefs(), legalIds);
+  let refs: ReferenceEntry[] | undefined;
   const classifier = await deps.loadClassifier();
 
   // Species candidate policy (player path only — differs from scanFrame.ts's
@@ -101,8 +101,9 @@ export async function scanPlayerImage(
   const speciesFor = async (panel: PanelRegions): Promise<Candidate[]> => {
     const tile = deps.cropImage(img, panel.sprite);
     const fromClassifier = classifier ? await classifier.classify(tile, legalIds, 3) : [];
-    if (fromClassifier.length === 0) return deps.matchTile(tile, refs, 3);
     if ((fromClassifier[0]?.score ?? 0) >= CLASSIFIER_CONFIDENCE_THRESHOLD) return fromClassifier;
+    refs ??= filterByFormatLegal(await deps.loadRefs(), legalIds);
+    if (fromClassifier.length === 0) return deps.matchTile(tile, refs, 3);
     const seen = new Set(fromClassifier.map(c => c.id));
     const descriptorExtras = deps.matchTile(tile, refs, 3).filter(c => !seen.has(c.id));
     return [...fromClassifier, ...descriptorExtras];

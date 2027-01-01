@@ -33,23 +33,32 @@ export function redMask(img: RgbaImage, opts: RedOpts = RED): Uint8Array {
 }
 
 export function connectedComponents(mask: Uint8Array, width: number, height: number, minArea = 50): TileBox[] {
-  const visited = new Uint8Array(mask.length);
+  const remaining = mask.slice();
   const boxes: TileBox[] = [];
   const queue: number[] = [];
   for (let start = 0; start < mask.length; start++) {
-    if (!mask[start] || visited[start]) continue;
+    if (!remaining[start]) continue;
     let minX = width, minY = height, maxX = 0, maxY = 0, area = 0;
-    queue.length = 0; queue.push(start); visited[start] = 1;
+    queue.push(start);
     while (queue.length) {
       const p = queue.pop()!;
-      const x = p % width, y = (p / width) | 0;
-      area++;
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (!remaining[p]) continue;
+      // Flood a horizontal run at once. Only one seed per touching run
+      // above and below is needed to preserve four-way connectivity.
+      const y = (p / width) | 0;
+      const row = y * width;
+      let left = p, right = p;
+      while (left > row && remaining[left - 1]) left--;
+      while (right + 1 < row + width && remaining[right + 1]) right++;
+      area += right - left + 1;
+      if (left - row < minX) minX = left - row;
+      if (right - row > maxX) maxX = right - row;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
-      if (x > 0 && mask[p - 1] && !visited[p - 1]) { visited[p - 1] = 1; queue.push(p - 1); }
-      if (x < width - 1 && mask[p + 1] && !visited[p + 1]) { visited[p + 1] = 1; queue.push(p + 1); }
-      if (y > 0 && mask[p - width] && !visited[p - width]) { visited[p - width] = 1; queue.push(p - width); }
-      if (y < height - 1 && mask[p + width] && !visited[p + width]) { visited[p + width] = 1; queue.push(p + width); }
+      for (let i = left; i <= right; i++) {
+        remaining[i] = 0;
+        if (y > 0 && remaining[i - width] && (i === left || !remaining[i - width - 1])) queue.push(i - width);
+        if (y < height - 1 && remaining[i + width] && (i === left || !remaining[i + width - 1])) queue.push(i + width);
+      }
     }
     if (area >= minArea) boxes.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
   }
@@ -66,9 +75,10 @@ function isOpponentPanelColumnPixel(r: number, g: number, b: number): boolean {
 }
 
 function isOpponentPanelRowPixel(r: number, g: number, b: number): boolean {
+  if (r <= g || r <= b) return false;
+  if (isOpponentPanelColumnPixel(r, g, b)) return true;
   const [h, s, v] = rgbToHsv(r, g, b);
-  const darkRed = (h <= 22 || h >= 338) && s >= 0.32 && v >= 0.18;
-  return darkRed || isOpponentPanelColumnPixel(r, g, b);
+  return (h <= 22 || h >= 338) && s >= 0.32 && v >= 0.18;
 }
 
 function isEmbeddedPanelRowPixel(r: number, g: number, b: number): boolean {
@@ -92,12 +102,14 @@ function findPanelColumn(
   const runs: Array<{ x1: number; x2: number; total: number; cols: number }> = [];
   let current: { x1: number; x2: number; total: number; cols: number } | null = null;
 
-  for (let x = 0; x < img.width; x++) {
-    let count = 0;
-    for (let y = y0; y < y1; y++) {
-      const i = (y * img.width + x) * 4;
-      if (isColumnPixel(img.data[i], img.data[i + 1], img.data[i + 2])) count++;
+  const counts = new Uint32Array(img.width);
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0, i = y * img.width * 4; x < img.width; x++, i += 4) {
+      if (isColumnPixel(img.data[i], img.data[i + 1], img.data[i + 2])) counts[x]++;
     }
+  }
+  for (let x = 0; x < img.width; x++) {
+    const count = counts[x];
     if (count <= minCount) continue;
     if (!current || x > current.x2 + maxGap) {
       if (current) runs.push(current);
@@ -352,6 +364,7 @@ export function detectPlayerTiles(img: RgbaImage): TileBox[] {
 }
 
 function isOpponentCardPixel(r: number, g: number, b: number): boolean {
+  if (r < g || r < b) return false;
   const [h, s, v] = rgbToHsv(r, g, b);
   return (h <= 30 || h >= 325) && s >= 0.25 && v >= 0.12;
 }
@@ -401,31 +414,35 @@ function scanCard(
   const y1 = Math.min(img.height, tile.y + tile.h - 2);
   if (y1 - y0 < 4) return null;
 
-  const isContent = (x: number, y: number) => {
-    const i = (y * img.width + x) * 4;
-    return !isCardPixel(img.data[i], img.data[i + 1], img.data[i + 2]);
-  };
+  // Reuse the same color decisions for trimming, runs and their annotations.
+  const left = Math.max(0, tile.x);
+  let x0 = left;
+  let x1 = Math.min(img.width, tile.x + tile.w);
+  const width = x1 - left;
+  if (width < 4) return null;
+  const content = new Uint8Array(width * (y1 - y0));
+  const counts = new Uint32Array(width);
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0, i = (y * img.width + left) * 4; x < width; x++, i += 4) {
+      if (isCardPixel(img.data[i], img.data[i + 1], img.data[i + 2])) continue;
+      content[(y - y0) * width + x] = 1;
+      counts[x]++;
+    }
+  }
+  const isContent = (x: number, y: number) => content[(y - y0) * width + x - left];
 
   // Trim the tile to the card's true x-extent: detection pads the boxes with
   // background columns that contain no card-colored pixels at all, and those
   // would otherwise read as tall "content".
-  const cardCols = (x: number) => {
-    let cnt = 0;
-    for (let y = y0; y < y1; y++) if (!isContent(x, y)) cnt++;
-    return cnt;
-  };
+  const cardCols = (x: number) => y1 - y0 - counts[x - left];
   const minCard = Math.max(2, (y1 - y0) * 0.05);
-  let x0 = Math.max(0, tile.x);
-  let x1 = Math.min(img.width, tile.x + tile.w);
   while (x0 < x1 && cardCols(x0) <= minCard) x0++;
   while (x1 > x0 && cardCols(x1 - 1) <= minCard) x1--;
   if (x1 - x0 < 4) return null;
 
   const colFlags: boolean[] = [];
   for (let x = x0; x < x1; x++) {
-    let cnt = 0;
-    for (let y = y0; y < y1; y++) if (isContent(x, y)) cnt++;
-    colFlags.push(cnt > (y1 - y0) * 0.15);
+    colFlags.push(counts[x - left] > (y1 - y0) * 0.15);
   }
 
   const annotate = (r: { start: number; end: number }): RunInfo => {

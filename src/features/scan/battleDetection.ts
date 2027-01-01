@@ -6,7 +6,7 @@ export type BattleSide = 'opponent' | 'player';
 
 interface SideConfig {
   isPanelPixel: (r: number, g: number, b: number) => boolean;
-  inRegion: (x: number, y: number, img: RgbaImage) => boolean;
+  region: (img: RgbaImage) => { x0: number; y0: number; x1: number; y1: number };
 }
 
 // Nameplate panels are stable color anchors: opponent = magenta (top-right),
@@ -15,11 +15,11 @@ interface SideConfig {
 const SIDES: Record<BattleSide, SideConfig> = {
   opponent: {
     isPanelPixel: (r, g, b) => r > 150 && g < 115 && b > 70 && r > g + 60 && r > b + 15,
-    inRegion: (x, y, img) => x > img.width * 0.45 && y < img.height * 0.22,
+    region: img => ({ x0: Math.floor(img.width * 0.45) + 1, y0: 0, x1: img.width, y1: Math.ceil(img.height * 0.22) }),
   },
   player: {
     isPanelPixel: (r, g, b) => b > 120 && b > g + 50 && b > r + 40,
-    inRegion: (x, y, img) => x < img.width * 0.55 && y > img.height * 0.7,
+    region: img => ({ x0: 0, y0: Math.floor(img.height * 0.7) + 1, x1: Math.ceil(img.width * 0.55), y1: img.height }),
   },
 };
 
@@ -33,11 +33,12 @@ const isDarkOpponentPlatePixel = (r: number, g: number, b: number) =>
 // Exposed for game-rect inference, which sweeps the whole image for anchors.
 export const isOpponentPlatePixel = SIDES.opponent.isPanelPixel;
 
-function panelMask(img: RgbaImage, isPanelPixel: SideConfig['isPanelPixel'], inRegion: SideConfig['inRegion']): Uint8Array {
-  const mask = new Uint8Array(img.width * img.height);
-  for (let y = 0; y < img.height; y++) {
-    for (let x = 0; x < img.width; x++) {
-      if (!inRegion(x, y, img)) continue;
+function panelMask(img: RgbaImage, { isPanelPixel, region }: SideConfig): Uint8Array {
+  // Preserve image coordinates but omit all rows below the search region.
+  const { x0, y0, x1, y1 } = region(img);
+  const mask = new Uint8Array(img.width * y1);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
       const i = (y * img.width + x) * 4;
       if (isPanelPixel(img.data[i], img.data[i + 1], img.data[i + 2])) mask[y * img.width + x] = 1;
     }
@@ -45,9 +46,10 @@ function panelMask(img: RgbaImage, isPanelPixel: SideConfig['isPanelPixel'], inR
   return mask;
 }
 
-function panelsFor(img: RgbaImage, isPanelPixel: SideConfig['isPanelPixel'], inRegion: SideConfig['inRegion']): TileBox[] {
+function panelsFor(img: RgbaImage, cfg: SideConfig): TileBox[] {
   const minArea = Math.max(150, Math.floor(img.width * img.height * 0.0008));
-  return connectedComponents(panelMask(img, isPanelPixel, inRegion), img.width, img.height, minArea)
+  const mask = panelMask(img, cfg);
+  return connectedComponents(mask, img.width, mask.length / img.width, minArea)
     .filter((b) =>
       b.w > img.width * 0.07 &&
       b.w < img.width * 0.3 &&
@@ -62,9 +64,9 @@ function panelsFor(img: RgbaImage, isPanelPixel: SideConfig['isPanelPixel'], inR
 
 export function detectBattlePanels(img: RgbaImage, side: BattleSide): TileBox[] {
   const cfg = SIDES[side];
-  const primary = panelsFor(img, cfg.isPanelPixel, cfg.inRegion);
+  const primary = panelsFor(img, cfg);
   if (primary.length > 0 || side !== 'opponent') return primary;
-  return panelsFor(img, isDarkOpponentPlatePixel, cfg.inRegion);
+  return panelsFor(img, { ...cfg, isPanelPixel: isDarkOpponentPlatePixel });
 }
 
 function clampBox(box: TileBox, img: RgbaImage): TileBox {
@@ -168,9 +170,10 @@ export function detectBattleIcons(
   side: BattleSide,
   panels: TileBox[] = detectBattlePanels(img, side),
 ): TileBox[] {
-  const mask = panelMask(img, SIDES[side].isPanelPixel, SIDES[side].inRegion);
+  if (!panels.length) return [];
+  const mask = panelMask(img, SIDES[side]);
   const minArea = Math.max(40, Math.floor(img.width * img.height * 0.0001));
-  const blobs = connectedComponents(mask, img.width, img.height, minArea);
+  const blobs = connectedComponents(mask, img.width, mask.length / img.width, minArea);
   return panels.map((panel) => {
     const inBlob = badgeBoxFromPanel(mask, img.width, panel);
     if (inBlob && inBlob.x - panel.x < panel.w * 0.35) return iconBoxFromBadge(inBlob, img);
