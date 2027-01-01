@@ -48,7 +48,7 @@ export type LegalIdsBySide =
   | ((side: ScanSide | undefined, mode: ScanMode | null) => Set<number>);
 
 export async function scanFrame(
-  image: RgbaImage | Promise<RgbaImage>,
+  image: RgbaImage,
   legalIds: LegalIdsBySide,
   deps: TeamScanDeps = DEFAULT_DEPS,
   includePlayerPreview = false,
@@ -78,7 +78,7 @@ export async function scanFrame(
 
   if (engine === 'descriptor' || (engine !== 'classifier' && !hasTargetPipelineDeps)) {
     console.log('[scan] engine: descriptor');
-    return { mode: null, slots: deps.scanTeamImage(await image, await refsFor(resolve(undefined, null)), 3) };
+    return { mode: null, slots: deps.scanTeamImage(image, await refsFor(resolve(undefined, null)), 3) };
   }
 
   const detectTargets = deps.detectScanTargets ?? DEFAULT_DEPS.detectScanTargets;
@@ -86,10 +86,8 @@ export async function scanFrame(
   const matchTileFn = deps.matchTile ?? DEFAULT_DEPS.matchTile;
   const loadClassifierFn = deps.loadClassifier ?? DEFAULT_DEPS.loadClassifier;
 
-  // Start loading the model while the browser decodes the screenshot.
   const loading = loadClassifierFn();
-  const decoded = await image;
-  const { mode, targets } = detectTargets(decoded, true, includePlayerPreview);
+  const { mode, targets } = detectTargets(image, true, includePlayerPreview);
   const classifier = await loading;
   // Crops are kept (for correction capture) only when the whole opponent column was found:
   // with a card missed, boxes straddle two cards and slot N is no longer card N, so a
@@ -102,7 +100,7 @@ export async function scanFrame(
     // later slots after a removal, so it always requests both sides.
     if (!includePlayerPreview && mode === 'team' && side === 'player' &&
         slots.length >= 6 && slots.some(s => s.candidates.length > 0)) break;
-    const tile = crop(decoded, box);
+    const tile = crop(image, box);
     const mask = resolve(side, mode);
     const classifierCandidates = classifier ? await classifier.classify(tile, mask, 3) : [];
     const useDescriptorFallback =
@@ -119,6 +117,6 @@ export async function ingestFrame(
   legalIds: LegalIdsBySide,
   deps: TeamScanDeps = DEFAULT_DEPS,
 ): Promise<ScanFrameResult> {
-  const image = deps.blobToRgbaImage(frame.blob);
+  const image = await deps.blobToRgbaImage(frame.blob);
   return scanFrame(image, legalIds, deps, true);
 }

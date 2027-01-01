@@ -5,7 +5,6 @@ import type { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser
 import { Button, Chip } from '@/design-system/arena';
 import { useTeamScan, type ScanEngine } from './useTeamScan';
 import type { LegalIdsBySide } from './scanFrame';
-import { loadClassifier } from './classifier';
 import { filePickerSource, cameraSource } from './captureSource';
 import { toParsedSets } from './toParsedSets';
 import { formFamilyIds, buildLegalIdsResolver } from './battleRoster';
@@ -75,7 +74,9 @@ const ScanTeamModal: React.FC<ScanTeamModalProps> = ({ isOpen, onClose, pokemonL
     [fullLegalIds, maskIds, myMaskIds],
   );
   const byId = useMemo(() => new Map(pokemonList.map((p) => [p.id, p])), [pokemonList]);
-  const { status, slots, mode, error, scan, reset } = useTeamScan(legalIds, undefined, host.kind === 'import');
+  const { status, slots, mode, error, scan, reset } = useTeamScan(legalIds, undefined, {
+    active: isOpen, includePlayerPreview: host.kind === 'import',
+  });
   // Dev hook so a blob can be fed through the real pipeline from the console
   // (same pattern as ArenaPlayerScanReview's __playerScanDebug).
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__scanTeamDebug = { scan };
@@ -86,12 +87,6 @@ const ScanTeamModal: React.FC<ScanTeamModalProps> = ({ isOpen, onClose, pokemonL
   const [engine, setEngine] = useState<ScanEngine>(
     () => (localStorage.getItem('scan.engine') as ScanEngine | null) ?? 'auto',
   );
-
-  // Warm up the classifier as soon as the modal opens so load success/failure logs
-  // land in the console before the first scan runs.
-  React.useEffect(() => {
-    if (isOpen) void loadClassifier();
-  }, [isOpen]);
 
   const changeEngine = (value: ScanEngine) => {
     setEngine(value);

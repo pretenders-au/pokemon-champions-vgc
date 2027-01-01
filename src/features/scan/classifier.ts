@@ -92,6 +92,9 @@ async function loadClassifierUncached(baseUrl: string): Promise<Classifier | nul
   return {
     classes,
     async classify(img: RgbaImage, legalIds: Set<number>, topN = 3): Promise<Candidate[]> {
+      // WASM inference runs synchronously. Let the browser handle pending
+      // input and paint between sprites on platforms with a task scheduler.
+      await globalThis.scheduler?.yield?.();
       const chw = resizeBilinearRgb(img, INPUT_SIZE);
       const tensor = new ort.Tensor('float32', chw, [1, 3, INPUT_SIZE, INPUT_SIZE]);
       const outputs = await session.run({ input: tensor });
