@@ -4,12 +4,14 @@ import type { PanelRegions, PlayerFrameDetection, PlayerScreenKind, StatCellRegi
 
 // CALIBRATE: purple panel body of the team-detail screens (both layouts)
 export function isPanelPurplePixel(r: number, g: number, b: number): boolean {
+  if (b < r || b < g || b < 0.45 * 255) return false;
   const [h, s, v] = rgbToHsv(r, g, b);
   return h >= 230 && h <= 280 && s >= 0.12 && s <= 0.6 && v >= 0.45;
 }
 
 // CALIBRATE: orange stat bars (stats screen only)
 function isBarPixel(r: number, g: number, b: number): boolean {
+  if (r < g || g < b) return false;
   const [h, s, v] = rgbToHsv(r, g, b);
   return h >= 15 && h <= 45 && s >= 0.5 && v >= 0.55;
 }
