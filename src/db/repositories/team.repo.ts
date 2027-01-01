@@ -17,7 +17,7 @@ export interface TeamWithMembers extends Team {
   members: TeamMember[];
 }
 
-// localStorage is the only store: sql.js is rebuilt from the shipped file on every page load.
+// localStorage is the only store: what getDb loads is a read-only file.
 // The app and the Android floating window are two pages sharing it (so are two tabs), so every
 // write starts from what is stored now, never from what this page read earlier.
 export const TEAMS_KEY = 'vgc_teams';

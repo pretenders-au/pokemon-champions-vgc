@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { getDb } from '@/db';
-import { formats } from '@/db/schema';
 import { STORAGE_KEY, DEFAULT_FORMAT, resolveInitialFormat } from '@/features/formats/format-utils';
 
 interface FormatContextValue {
@@ -29,10 +28,9 @@ export const FormatProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     let cancelled = false;
     const loadFormats = async () => {
       try {
-        const db = await getDb();
-        const rows = await db.select({ name: formats.name }).from(formats);
+        const { formats } = await getDb();
         if (cancelled) return;
-        const names = rows.map((r) => r.name);
+        const names = formats.map((f) => f.name);
         setAvailableFormats(names);
         setFormatState(resolveInitialFormat(readStoredFormat(), names));
       } catch (error) {

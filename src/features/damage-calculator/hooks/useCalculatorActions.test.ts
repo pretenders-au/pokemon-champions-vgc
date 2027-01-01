@@ -5,20 +5,10 @@ import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 
 // Mock getDb to avoid DB dependency in tests
 vi.mock('@/db', () => ({
-  getDb: vi.fn(() => ({
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        innerJoin: vi.fn(() => ({
-          where: vi.fn(() => ({
-            orderBy: vi.fn(() => Promise.resolve([
-              { nameEn: 'Regenerator', nameZh: '再生力' },
-              { nameEn: 'Chlorophyll', nameZh: '葉綠素' }
-            ]))
-          }))
-        }))
-      }))
-    }))
-  }))
+  getDb: async () => ({
+    abilities: [{ id: 144, nameEn: 'Regenerator', nameZh: '再生力' }, { id: 34, nameEn: 'Chlorophyll', nameZh: '葉綠素' }],
+    pokemonAbilities: [{ pokemonId: 591, abilityId: 144, slot: 1 }, { pokemonId: 591, abilityId: 34, slot: 2 }],
+  }),
 }));
 
 describe('useCalculatorActions - handleImportShowdown with fuzzy matches', () => {

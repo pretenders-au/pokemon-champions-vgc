@@ -1,6 +1,4 @@
 import { getDb } from '@/db';
-import { typeEfficacy, types } from '@/db/schema';
-import { eq } from 'drizzle-orm';
 
 export interface TypeEfficacyMap {
   [attackerTypeId: number]: {
@@ -13,12 +11,11 @@ export interface TypeEfficacyMap {
  * Multipliers are stored as integers (0, 50, 100, 200).
  */
 export const fetchTypeEfficacy = async (): Promise<TypeEfficacyMap> => {
-  const db = await getDb();
-  const result = await db.select().from(typeEfficacy);
+  const { typeEfficacy } = await getDb();
   
   const map: TypeEfficacyMap = {};
   
-  result.forEach((row) => {
+  typeEfficacy.forEach((row) => {
     if (!map[row.damageTypeId]) {
       map[row.damageTypeId] = {};
     }

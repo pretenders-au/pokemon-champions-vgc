@@ -1,7 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { Generations } from '@smogon/calc';
-import { getDb } from '../index';
-import { moves, pokemonMoves, abilities, pokemonAbilities, items } from '../schema';
+import { getDb, fetchJson, toRows } from '../index';
 import { MEGA_STONES } from '@/features/pokemon/utils/items';
 
 import type { ScanLang } from '@/features/scan/playerTypes';
@@ -62,20 +60,14 @@ let cached: Promise<PlayerScanVocab> | null = null;
 export async function loadPlayerScanVocab(): Promise<PlayerScanVocab> {
   if (cached) return cached;
   cached = (async () => {
-    const db = await getDb();
-    const [moveRows, learnRows, abilityRows, itemRows] = await Promise.all([
-      db.select().from(moves),
-      db.select().from(pokemonMoves),
-      db.select({
-        pokemonId: pokemonAbilities.pokemonId,
-        nameEn: abilities.nameEn, nameJa: abilities.nameJa,
-        nameZh: abilities.nameZh, nameZhHans: abilities.nameZhHans,
-      }).from(pokemonAbilities).innerJoin(abilities, eq(pokemonAbilities.abilityId, abilities.id)),
-      db.select().from(items),
-    ]);
+    const [db, scanOnly] = await Promise.all([getDb(), fetchJson('player-scan-vocab.json')]);
+    const abilitiesById = new Map(db.abilities.map(a => [a.id, a]));
     return buildPlayerScanVocab({
-      moves: moveRows as any, learnset: learnRows as any,
-      abilities: abilityRows as any, items: itemRows as any,
+      moves: db.moves,
+      learnset: Object.entries<number[]>(scanOnly.learnsets)
+        .flatMap(([id, moveIds]) => moveIds.map(moveId => ({ pokemonId: Number(id), moveId }))),
+      abilities: db.pokemonAbilities.map(({ pokemonId, abilityId }) => ({ ...abilitiesById.get(abilityId)!, pokemonId })),
+      items: toRows(scanOnly.items),
     });
   })();
   cached.catch(() => { cached = null; });
