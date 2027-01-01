@@ -2,7 +2,7 @@ import { scanTeamImage as realScan } from './scanImage';
 import { loadReferenceDescriptors, filterByFormatLegal } from './referenceData';
 import { blobToRgbaImage as realLoad } from './imageLoading';
 import { cropImage } from './segmentation';
-import { detectScanTargets, type ScanDetection, type ScanMode } from './scanTargets';
+import { detectScanTargets, type ScanMode } from './scanTargets';
 import { computeDescriptor } from './fingerprint';
 import { matchTile } from './match';
 import { loadClassifier, type Classifier } from './classifier';
@@ -22,7 +22,7 @@ export interface TeamScanDeps {
   loadRefs: () => Promise<ReferenceEntry[]>;
   blobToRgbaImage: (blob: Blob) => Promise<RgbaImage>;
   scanTeamImage: (img: RgbaImage, refs: ReferenceEntry[], topN: number) => SlotResult[];
-  detectScanTargets?: (img: RgbaImage) => ScanDetection;
+  detectScanTargets?: typeof detectScanTargets;
   cropImage?: (img: RgbaImage, box: TileBox) => RgbaImage;
   matchTile?: (img: RgbaImage, refs: ReferenceEntry[], topN: number) => Candidate[];
   loadClassifier?: () => Promise<Classifier | null>;
@@ -48,7 +48,7 @@ export type LegalIdsBySide =
   | ((side: ScanSide | undefined, mode: ScanMode | null) => Set<number>);
 
 export async function scanFrame(
-  image: RgbaImage,
+  image: RgbaImage | Promise<RgbaImage>,
   legalIds: LegalIdsBySide,
   deps: TeamScanDeps = DEFAULT_DEPS,
   includePlayerPreview = false,
@@ -78,7 +78,7 @@ export async function scanFrame(
 
   if (engine === 'descriptor' || (engine !== 'classifier' && !hasTargetPipelineDeps)) {
     console.log('[scan] engine: descriptor');
-    return { mode: null, slots: deps.scanTeamImage(image, await refsFor(resolve(undefined, null)), 3) };
+    return { mode: null, slots: deps.scanTeamImage(await image, await refsFor(resolve(undefined, null)), 3) };
   }
 
   const detectTargets = deps.detectScanTargets ?? DEFAULT_DEPS.detectScanTargets;
@@ -86,8 +86,10 @@ export async function scanFrame(
   const matchTileFn = deps.matchTile ?? DEFAULT_DEPS.matchTile;
   const loadClassifierFn = deps.loadClassifier ?? DEFAULT_DEPS.loadClassifier;
 
+  // Start loading the model while the browser decodes the screenshot.
   const loading = loadClassifierFn();
-  const { mode, targets } = detectTargets(image);
+  const decoded = await image;
+  const { mode, targets } = detectTargets(decoded, true, includePlayerPreview);
   const classifier = await loading;
   // Crops are kept (for correction capture) only when the whole opponent column was found:
   // with a card missed, boxes straddle two cards and slot N is no longer card N, so a
@@ -100,7 +102,7 @@ export async function scanFrame(
     // later slots after a removal, so it always requests both sides.
     if (!includePlayerPreview && mode === 'team' && side === 'player' &&
         slots.length >= 6 && slots.some(s => s.candidates.length > 0)) break;
-    const tile = crop(image, box);
+    const tile = crop(decoded, box);
     const mask = resolve(side, mode);
     const classifierCandidates = classifier ? await classifier.classify(tile, mask, 3) : [];
     const useDescriptorFallback =
@@ -117,6 +119,6 @@ export async function ingestFrame(
   legalIds: LegalIdsBySide,
   deps: TeamScanDeps = DEFAULT_DEPS,
 ): Promise<ScanFrameResult> {
-  const image = await deps.blobToRgbaImage(frame.blob);
+  const image = deps.blobToRgbaImage(frame.blob);
   return scanFrame(image, legalIds, deps, true);
 }

@@ -16,7 +16,7 @@ export function useTeamScan(legalIds: LegalIdsBySide, deps: TeamScanDeps = DEFAU
   const scan = useCallback(async (blob: Blob) => {
     setStatus('scanning'); setError(null);
     try {
-      const image = await deps.blobToRgbaImage(blob);
+      const image = deps.blobToRgbaImage(blob);
       const result = await scanFrame(image, legalIds, deps, includePlayerPreview);
       setMode(result.mode);
       setSlots(result.slots);
