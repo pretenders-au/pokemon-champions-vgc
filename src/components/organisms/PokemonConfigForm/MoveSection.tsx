@@ -54,7 +54,6 @@ export const MoveSection: React.FC<MoveSectionProps> = ({
                   label=""
                   moveList={moveList}
                   onSelect={(m) => onSelectMove(idx, m)}
-                  className="w-full"
                 />
               )}
             </div>

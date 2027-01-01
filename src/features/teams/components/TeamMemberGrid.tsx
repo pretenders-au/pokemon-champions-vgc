@@ -122,7 +122,6 @@ export const TeamMemberGrid: React.FC<TeamMemberGridProps> = ({
           </div>
           <div className="w-full">
              <PokemonSearchSelect
-              label=""
               pokemonList={pokemonList}
               onSelect={onAddPokemon}
             />

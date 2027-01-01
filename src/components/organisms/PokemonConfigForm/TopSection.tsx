@@ -44,7 +44,6 @@ export const TopSection: React.FC<TopSectionProps> = ({
             SELECT {title?.toUpperCase() || "POKÉMON 1"}
           </label>
           <PokemonSearchSelect
-            label=""
             pokemonList={pokemonList}
             selectedPokemonName={selectedPokemon
               ? (selectedPokemon.id === AEGISLASH_ID && form

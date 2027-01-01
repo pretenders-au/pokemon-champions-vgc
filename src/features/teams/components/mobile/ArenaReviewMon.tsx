@@ -223,10 +223,8 @@ export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName
                 )}
                 <div style={{ flex: 1 }}>
                   <ItemSearchSelect
-                    label=""
                     selectedItem={item || null}
                     onSelect={(val) => setItem(val || '')}
-                    hideClear
                   />
                 </div>
                 {item && (
