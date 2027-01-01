@@ -414,12 +414,13 @@ export function segmentCells(
  *  candidate's cost is its best variant — a crop degraded at one threshold
  *  (overlay bleed, antialiasing fusing strokes) often reads cleanly at
  *  another, exactly like the HP/stat readers' MASK_THRESHOLDS sweep. */
-export type CellDecoder = (k: number) => Array<Array<Map<string, number>>>;
+type CellDistances = Pick<Map<string, number>, 'get'>;
+export type CellDecoder = (k: number) => CellDistances[][];
 
 export function makeCellDecoder(rawMasks: BinMask | BinMask[], atlas: TextAtlas): CellDecoder {
   const variants = Array.isArray(rawMasks) ? rawMasks : [rawMasks];
   let prepared: Array<{ mask: BinMask; b: TileBox; blobs: CellBlob[] }> | undefined;
-  const cache = new Map<number, Array<Array<Map<string, number>>>>();
+  const cache = new Map<number, CellDistances[][]>();
   return (k: number) => {
     if (prepared === undefined) {
       prepared = [];
@@ -431,7 +432,7 @@ export function makeCellDecoder(rawMasks: BinMask | BinMask[], atlas: TextAtlas)
     }
     const hit = cache.get(k);
     if (hit !== undefined) return hit;
-    const out: Array<Array<Map<string, number>>> = [];
+    const out: CellDistances[][] = [];
     for (const { mask, b, blobs } of prepared) {
       const groups = segmentCells(mask, b, k, blobs);
       if (groups) out.push(groups.map(g => cellDistances(mask, b, g, atlas)));
@@ -441,7 +442,7 @@ export function makeCellDecoder(rawMasks: BinMask | BinMask[], atlas: TextAtlas)
   };
 }
 
-function cellDistances(mask: BinMask, b: TileBox, cell: CellBlob, atlas: TextAtlas): Map<string, number> {
+function cellDistances(mask: BinMask, b: TileBox, cell: CellBlob, atlas: TextAtlas): CellDistances {
   const dists = new Map<string, number>();
   // vertical ink bounds within the cell, then copy it out so normalizeGlyph's
   // square padding samples blank space, not the neighboring character
@@ -460,13 +461,22 @@ function cellDistances(mask: BinMask, b: TileBox, cell: CellBlob, atlas: TextAtl
   const q = normalizeGlyph({ bits, w, h }, { x: 0, y: 0, w, h });
   const hFrac = h / b.h;
   const norm = q.length * QUANT;
-  for (const [ch, t] of atlasQuant(atlas)) {
-    if (Math.abs(t.hFrac - hFrac) > HFRAC_TOL) continue;
-    let s = 0;
-    for (let i = 0; i < q.length; i++) s += Math.abs(q[i] - t.q[i]);
-    dists.set(ch, s / norm);
-  }
-  return dists;
+  // Only a few atlas characters can occur at this position in a label of
+  // this length. Share their exact costs across candidates and languages.
+  const glyphs = atlasQuant(atlas);
+  return {
+    get(ch) {
+      const hit = dists.get(ch);
+      if (hit !== undefined) return hit;
+      const t = glyphs.get(ch);
+      if (!t || Math.abs(t.hFrac - hFrac) > HFRAC_TOL) return undefined;
+      let s = 0;
+      for (let i = 0; i < q.length; i++) s += Math.abs(q[i] - t.q[i]);
+      const dist = s / norm;
+      dists.set(ch, dist);
+      return dist;
+    },
+  };
 }
 
 /** Rank candidates by mean per-cell glyph distance (score = 1 - mean).
