@@ -9,6 +9,10 @@ models each (smogon/damage-calc master gained the M-B six in June 2026 and Aura 
 The app depends on `^0.12.0` and `damage-calc.ts` special-cases nothing. Until that release the app
 ran a vendored build of master.
 
+Regulation M-D adds an eighth, **Premium Grade** (Mega Tatsugiri), which 0.12.0 does not know. It
+only raises Special Attack on entry, so the app leaves it to the user's stat stages rather than
+special-casing it (see the table).
+
 This file records each ability's **confirmed** in-game effect (cross-checked against
 Serebii/Bulbapedia — see Sources) and what the engine does with it.
 
@@ -28,6 +32,7 @@ Serebii/Bulbapedia — see Sources) and what the engine does with it.
 | **Piercing Drill** | Mega Excadrill | Contact moves hit a **protecting** target, dealing ¼ of the move's damage (everything but the protect is still triggered). | Modelled like Unseen Fist (hits through Protect). This app has no Protect state, so it never changes a number here. |
 | **Spicy Spray** | Mega Scovillain | When hit by a damaging move, **burns the attacker** (even on faint / through Substitute by the attacker; not while Scovillain itself is behind a Substitute). | Not modelled upstream either — correct, since it inflicts a status *after* the hit and never changes the incoming hit's damage. |
 | **Aura Guard** | Mega Lucario Z (Reg M-C) | Halves the damage the holder takes from **contact** moves. Long Reach contact moves bypass it. | Modelled: ×0.5 final modifier on contact moves, skipped for Long Reach — Fluffy's contact branch without Fluffy's Fire weakness. |
+| **Premium Grade** (とくじょう, 特上) | Mega Tatsugiri, all three forms (Reg M-D) | Raises the holder's Special Attack by 1 stage when it enters battle. | Unknown to 0.12.0 and ignored, so the boost is not applied: set +1 SpA in the stat stages. The English name comes from 52poke ahead of an official English listing; check it in game after 2026-12-02. |
 
 ## Implementation notes
 
@@ -53,6 +58,15 @@ into the dex's `moves` table so the move picker shows what the engine uses;
 `champions-move-rebalance.test.ts` asserts the two agree. Both follow `@smogon/calc`, so an
 upgrade picks up new rebalances without a code change.
 
+Patch 1.3.0 (2026-12-02, every regulation) changes accuracy and learnsets, which `@smogon/calc`
+does not carry, so `scripts/load_champions_patch_1_3_0.py` writes them into the dex directly:
+Screech, Steel Wing, Metal Sound and Frost Breath to 100%, Rock Slide to 95%, and the added
+Psych Up / Slack Off / Roost / Tailwind / Wonder Room / Play Rough learners. The same patch's
+other changes have nothing to model here: Rock Slide's flinch chance (30% to 20%; the app has no
+flinch), Flash Fire's boost surviving Mega Evolution (the app has no Flash Fire boost toggle, so
+Heatran's boost is never applied before or after), and Stalwart ignoring substitutes (the app
+has no Substitute).
+
 ## Sources
 
 - Dragonize / Mega Sol reveal — Serebii: https://x.com/SerebiiNet/status/2036444426906579390
@@ -62,13 +76,18 @@ upgrade picks up new rebalances without a code change.
 - Piercing Drill — Bulbapedia: https://bulbapedia.bulbagarden.net/wiki/Piercing_Drill_(Ability)
 - Spicy Spray — Bulbapedia: https://bulbapedia.bulbagarden.net/wiki/Spicy_Spray_(Ability)
 - Aura Guard — Bulbapedia: https://bulbapedia.bulbagarden.net/wiki/Aura_Guard_(Ability)
+- Premium Grade — 52poke: https://wiki.52poke.com/wiki/特上（特性）; effect also in Serebii's reveal:
+  https://x.com/SerebiiNet/status/2125409831808815252
+- Mega Heatran's Water Compaction — Serebii: https://www.serebii.net/pokemonchampions/megaabilities.shtml
+- Patch 1.3.0 — https://www.pokemon.com/us/news/pokemon-champions-balance-patch-update-december-2026
+  and https://www.serebii.net/pokemonchampions/patch.shtml
 - Upstream mechanics — smogon/damage-calc `calc/src/mechanics/gen789.ts` and `champions.ts`,
   commits "Update Champions for M-B (#813)" and "Champions: Add new megas (#855)"
 
 ## Note on ability-less Mega rows
 
-Nine other Champions Mega rows (Mega Zygarde / Heatran / Darkrai / Magearna / Zeraora and the
-three Tatsugiri Megas) exist as data with stats but **no ability and no legality in any
-regulation** — they are not selectable, so their incomplete data is harmless. Left as-is
-intentionally; when a regulation makes one legal, give it its ability the way
-`scripts/load_regulation_m_c.py` does for the M-C Megas (the dataset sanity test enforces it).
+Five other Champions Mega rows (Mega Zygarde / Darkrai / Magearna / Magearna Original /
+Zeraora) exist as data with stats but **no ability and no legality in any regulation** — they
+are not selectable, so their incomplete data is harmless. Left as-is intentionally; when a
+regulation makes one legal, give it its ability the way `scripts/load_regulation_m_d.py` does
+for Mega Heatran and Mega Tatsugiri (the dataset sanity test enforces it).
