@@ -69,19 +69,23 @@ export interface Classifier {
 const INPUT_SIZE = 224;
 let cached: Promise<Classifier | null> | null = null;
 
-async function loadClassifierUncached(baseUrl: string): Promise<Classifier | null> {
+async function loadClasses(baseUrl: string): Promise<number[]> {
   const classesRes = await fetch(`${baseUrl}models/pokemon-sprite-net/classes.json`);
   if (!classesRes.ok) throw new Error(`classes.json not found (HTTP ${classesRes.status})`);
-  const classes: number[] = await classesRes.json();
+  return classesRes.json();
+}
 
-  // Fully-qualified URL: Vite's dev-server import analysis injects "?import" into
-  // root-relative dynamic imports (breaking ORT's runtime .mjs load), but leaves
-  // absolute http(s) URLs untouched. Also correct in production and in the
-  // Capacitor WebView (both serve from their own origin).
-  ort.env.wasm.wasmPaths = new URL(`${baseUrl}ort/`, window.location.origin).href;
+async function loadClassifierUncached(baseUrl: string): Promise<Classifier | null> {
+  // Override only the binary. The wasm entry already bundles its JS loader.
+  ort.env.wasm.wasmPaths = {
+    wasm: new URL(`${baseUrl}ort/ort-wasm-simd-threaded.wasm`, window.location.origin).href,
+  };
   ort.env.wasm.numThreads = 1;
 
-  const session = await ort.InferenceSession.create(`${baseUrl}models/pokemon-sprite-net/model.onnx`);
+  const [classes, session] = await Promise.all([
+    loadClasses(baseUrl),
+    ort.InferenceSession.create(`${baseUrl}models/pokemon-sprite-net/model.onnx`),
+  ]);
 
   console.log('[scan] classifier ready (' + classes.length + ' classes)');
 

@@ -13,7 +13,6 @@ const dest = join(root, 'public', 'ort');
 
 // The exact runtime set loaded by onnxruntime-web/wasm.
 const FILES = [
-  'ort-wasm-simd-threaded.mjs',
   'ort-wasm-simd-threaded.wasm',
 ];
 
@@ -24,8 +23,8 @@ if (!existsSync(src)) {
 
 mkdirSync(dest, { recursive: true });
 // Vite copies the whole public directory, including previous vendor runs.
-for (const ext of ['mjs', 'wasm']) {
-  rmSync(join(dest, `ort-wasm-simd-threaded.jsep.${ext}`), { force: true });
+for (const ext of ['mjs', 'jsep.mjs', 'jsep.wasm']) {
+  rmSync(join(dest, `ort-wasm-simd-threaded.${ext}`), { force: true });
 }
 let copied = 0;
 for (const f of FILES) {
