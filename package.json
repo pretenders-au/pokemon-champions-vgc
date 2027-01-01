@@ -4,9 +4,6 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "vendor:ort": "node scripts/vendor-ort.mjs",
-    "predev": "node scripts/vendor-ort.mjs",
-    "prebuild": "node scripts/vendor-ort.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
     "build:mobile": "tsc && vite build --mode capacitor",
