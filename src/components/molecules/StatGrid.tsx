@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { calculateHP, calculateStat, getStatModifier } from '@/features/damage-calculator/utils/damage-calc';
+import { attackingAbilityMultiplier, calculateHP, calculateStat } from '@/features/damage-calculator/utils/damage-calc';
 import { convertSpToEv, convertEvToSp, capSpToBudget, isOverSpBudget, SP_TOTAL } from '@/features/pokemon/utils/sp-ev-converter';
 import { natureMultiplier } from '@/features/pokemon/utils/pokemon-natures';
 import { STATS } from '@/features/pokemon/utils/stats';
@@ -26,7 +26,7 @@ const StatRow: React.FC<StatRowProps> = ({ stat, config, actions, stage, onSpCha
   
   const total = isHp
     ? calculateHP(base, sp)
-    : calculateStat(base, sp, multiplier, stage, getStatModifier(config.activeAbility, statKey, 'attacker').modifier);
+    : calculateStat(base, sp, multiplier, stage, attackingAbilityMultiplier(config.activeAbility, statKey));
 
   return (
     <div className="grid grid-cols-12 gap-2 items-center py-1.5 border-b border-line last:border-0">

@@ -53,7 +53,7 @@ const pokemonList = [
 
 const res = (moveName: string, minPercent: number, maxPercent: number): DamageResult => ({
   minDamage: 100, maxDamage: 120, minPercent, maxPercent, moveName, moveNameZh: null,
-  moveType: 18, originalType: 18, isStab: false, effectiveness: 2, koChanceText: 'guaranteed 2HKO',
+  moveType: 18, originalType: 18, isStab: false, koChanceText: 'guaranteed 2HKO',
 } as DamageResult);
 
 const p1Results = [res('Moonblast', 78, 92.1), res('Shadow Ball', 64.2, 75.6), null, null];
@@ -87,8 +87,6 @@ function setup(over: Partial<CalcState> = {}) {
       moveList={[]}
       p1Results={p1Results}
       p2Results={[null, null, null, null]}
-      p1MaxHp={162}
-      p2MaxHp={195}
       actions={{ handleSelectPokemon: vi.fn(), handleSelectPreset: vi.fn(), handleImportShowdown: vi.fn(), handleLoadConfig: vi.fn() } as any}
       onApplySpread={vi.fn()}
       onResetBuild={vi.fn()}
@@ -232,8 +230,6 @@ describe('ArenaCalculatorLandscape', () => {
         moveList={[]}
         p1Results={[null, null, null, null]}
         p2Results={[null, null, null, null]}
-        p1MaxHp={0}
-        p2MaxHp={0}
         actions={{ handleSelectPokemon: vi.fn(), handleSelectPreset: vi.fn(), handleImportShowdown: vi.fn(), handleLoadConfig: vi.fn() } as any}
         onApplySpread={vi.fn()}
         onResetBuild={vi.fn()}
@@ -260,8 +256,6 @@ describe('ArenaCalculatorLandscape', () => {
         moveList={[]}
         p1Results={[null, null, null, null]}
         p2Results={[null, null, null, null]}
-        p1MaxHp={162}
-        p2MaxHp={195}
         actions={{ handleSelectPokemon: vi.fn(), handleSelectPreset: vi.fn(), handleImportShowdown: vi.fn(), handleLoadConfig: vi.fn() } as any}
         onApplySpread={vi.fn()}
         onResetBuild={vi.fn()}

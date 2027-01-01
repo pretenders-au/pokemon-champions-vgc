@@ -30,7 +30,7 @@ const matchup = (attacker: PokemonBaseStats, moveName: string, defender: Pokemon
 
 /** What the calculator shows for that matchup. */
 const damage = (...args: Parameters<typeof matchup>) => {
-  const { result } = renderHook(() => useDamageCalc(matchup(...args), pokemonList, {}));
+  const { result } = renderHook(() => useDamageCalc(matchup(...args), pokemonList));
   const { minPercent, maxPercent } = result.current.p1Results[0]!;
   return [minPercent, maxPercent];
 };
@@ -74,8 +74,7 @@ describe('useDamageCalc — doubles rules', () => {
 describe('useDamageCalc', () => {
   it('a matchup that was there before the Pokédex gets its numbers once that is in', () => {
     const state = matchup(garchomp, 'Earthquake', kingambit);
-    const efficacy = {};
-    const { result, rerender } = renderHook(({ list }) => useDamageCalc(state, list, efficacy), { initialProps: { list: [] as PokemonBaseStats[] } });
+    const { result, rerender } = renderHook(({ list }) => useDamageCalc(state, list), { initialProps: { list: [] as PokemonBaseStats[] } });
     expect(result.current.p1Results[0]).toBeNull();
     rerender({ list: pokemonList });
     expect(result.current.p1Results[0]?.moveName).toBe('Earthquake');

@@ -2,11 +2,8 @@ import { getNatureFromStats } from '@/features/pokemon/utils/pokemon-natures';
 import { useMemo } from 'react';
 import type { CalcState, SideState } from './useCalculatorState';
 import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
-import {
-  calculateSmogonDamage, flattenDamage, getMovePowerModifier,
-  mapToSmogonField, mapToSmogonMove, mapToSmogonPokemon,
-} from '../utils/damage-calc';
-import { AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
+import { calculateSmogonDamage } from '../utils/damage-calc';
+import { battleField, damageRange, sideMove, sidePokemon } from './useDamageCalc';
 
 export interface ScenarioRange { minPercent: number; maxPercent: number; koChanceText?: string }
 export interface DamageScenarios { crit: ScenarioRange | null; maxBulk: ScenarioRange | null; noSp: ScenarioRange | null }
@@ -33,35 +30,20 @@ export function useDamageScenarios(
     const moveData = attacker.moves[attacker.activeMoveIndex];
     if (!atkBase || !defBase || !moveData) return NULL_SCENARIOS;
 
-    const formName = (base: PokemonBaseStats, s: SideState) =>
-      base.id === AEGISLASH_ID && s.form ? `${base.nameEn} (${s.form})` : base.nameEn;
-
     try {
-      const field = mapToSmogonField(
-        state.weather, state.isSpreadTarget, state.isFairyAura, state.isDarkAura,
-        state.isAuraBreak, state.terrain, state.isGravity, attacker, defender,
-      );
-      const atkMon = mapToSmogonPokemon(attacker, formName(atkBase, attacker), atkBase.type1, atkBase.type2);
+      const field = battleField(state, attacker, defender);
+      const atkMon = sidePokemon(atkBase, attacker);
       const idx = attacker.activeMoveIndex;
-      const customBp = getMovePowerModifier(moveData.nameEn, { faintedCount: attacker.faintedCount });
-      const baseMove = mapToSmogonMove(moveData.nameEn, attacker.movesForceCrit[idx], attacker.movesHits[idx], customBp, state.isSpreadTarget);
-      const critMove = mapToSmogonMove(moveData.nameEn, true, attacker.movesHits[idx], customBp, state.isSpreadTarget);
+      const baseMove = sideMove(attacker, idx, state.isSpreadTarget);
+      const critMove = sideMove(attacker, idx, state.isSpreadTarget, true);
 
-      const run = (defSide: SideState, move = baseMove): ScenarioRange | null => {
-        const defMon = mapToSmogonPokemon(defSide, formName(defBase, defSide), defBase.type1, defBase.type2);
+      const run = (defSide: SideState, move = baseMove): ScenarioRange => {
+        const defMon = sidePokemon(defBase, defSide);
         const result = calculateSmogonDamage(atkMon, defMon, move, field);
-        const damageArr = Array.isArray(result.damage) ? result.damage : [Number(result.damage) || 0];
-        const clean = flattenDamage(damageArr as any[]);
-        const min = clean.length ? clean[0] : 0;
-        const max = clean.length ? clean[clean.length - 1] : 0;
-        const maxHP = defMon.maxHP();
+        const { minPercent, maxPercent } = damageRange(result, defMon);
         let koChanceText: string | undefined;
-        try { const ko = (result as any).kochance?.(); if (ko && ko.text) koChanceText = ko.text; } catch { /* ignore */ }
-        return {
-          minPercent: Math.floor((min * 1000) / maxHP) / 10 || 0,
-          maxPercent: Math.floor((max * 1000) / maxHP) / 10 || 0,
-          koChanceText,
-        };
+        try { koChanceText = result.kochance().text || undefined; } catch { /* ignore */ }
+        return { minPercent, maxPercent, koChanceText };
       };
 
       // Psyshock/Psystrike/Secret Sword are Special but damage against Def —

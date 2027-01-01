@@ -23,9 +23,7 @@ export function ArenaHud({ state, dir, onSwap, p1Results, p2Results, nameOf }: {
   const results = dir === 'p1' ? p1Results : p2Results;
   const r = results[atk.activeMoveIndex] ?? null;
   const ko = koVerdictFromText(r?.koChanceText);
-  const pct = r
-    ? `${isNaN(r.minPercent) ? '0.0' : r.minPercent}–${isNaN(r.maxPercent) ? '0.0' : r.maxPercent}%`
-    : '—';
+  const pct = r ? `${r.minPercent}–${r.maxPercent}%` : '—';
   const dmg = r ? `${r.minDamage}–${r.maxDamage} dmg` : 'Pick a move';
   const moveName = r?.moveName ?? 'No move';
 

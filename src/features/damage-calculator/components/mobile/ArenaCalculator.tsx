@@ -28,8 +28,6 @@ export function ArenaCalculator({
   moveList: MoveData[];
   p1Results: (DamageResult | null)[];
   p2Results: (DamageResult | null)[];
-  p1MaxHp: number;
-  p2MaxHp: number;
   actions: Actions;
   onApplySpread: (side: Side, spread: Spread) => void;
   onResetBuild: (side: Side) => void;

@@ -7,10 +7,10 @@ import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import { useCalculatorActions } from '@/features/damage-calculator/hooks/useCalculatorActions';
 import { useDamageScenarios, ScenarioRange } from '@/features/damage-calculator/hooks/useDamageScenarios';
 import { buildSpeedCompare, speedFormula } from '@/features/damage-calculator/utils/speed';
-import { isSpreadMove } from '@/features/damage-calculator/utils/damage-calc';
+import { calculateHP, calculateStat, isSpreadMove } from '@/features/damage-calculator/utils/damage-calc';
 import { megaCycleTarget } from '@/features/damage-calculator/utils/mega';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
-import { natureForStatWheel, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
+import { natureForStatWheel, natureMultiplier, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
 import { Sprite, KOVerdict, koVerdictFromText, Icon, TypeBadge, WheelPicker, SP_OPTIONS, RANK_OPTIONS, NATURE_OPTIONS } from '@/design-system/arena';
 import type { KoTone } from '@/design-system/arena';
 import { ArenaPickerSheet, CorePickerField } from './ArenaPickerSheet';
@@ -18,13 +18,11 @@ import { ArenaMovePickerSheet } from './ArenaMovePickerSheet';
 import { ArenaAdvancedSheet, sideEffectsOn } from './ArenaAdvancedSheet';
 import { ArenaBattlefieldRow } from './ArenaBattlefieldRow';
 import { ArenaSpeedCompareView } from './ArenaSpeedCompareView';
-import { computeStatRows } from './ArenaStatCard';
 import ShowdownImportModal from '@/components/organisms/ShowdownImportModal';
 
 type Side = 'p1' | 'p2';
 type Actions = ReturnType<typeof useCalculatorActions>;
 
-const STAT_LABEL: Record<string, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
 const KO_COLOR: Record<KoTone, string> = { safe: 'var(--safe)', danger: 'var(--danger)', field: 'var(--field)' };
 
 /* ---------- shared inline styles (from the 7a design tokens) ---------- */
@@ -55,8 +53,13 @@ function SmallBadge({ tone, children }: { tone: 'accent' | 'danger'; children: R
 }
 
 function StatBlock({ side }: { side: SideState }) {
-  const rows = side.selectedId ? computeStatRows(side) : [];
-  if (!rows.length) return null;
+  if (!side.selectedId) return null;
+  const stat = (base: number, sp: number, key: string) => calculateStat(base, sp, natureMultiplier(side.nature, key), side.stages[key] || 0);
+  const rows = [
+    { l1: 'H', v1: calculateHP(side.baseHp, side.spHp), l2: 'C', v2: stat(side.baseSpa, side.spSpa, 'spa') },
+    { l1: 'A', v1: stat(side.baseAtk, side.spAtk, 'atk'), l2: 'D', v2: stat(side.baseSpd, side.spSpd, 'spd') },
+    { l1: 'B', v1: stat(side.baseDef, side.spDef, 'def'), l2: 'S', v2: stat(side.baseSpe, side.spSpe, 'spe') },
+  ];
   return (
     <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 1 }}>
       {rows.map((r, i) => (
@@ -164,8 +167,6 @@ export function ArenaCalculatorLandscape({
   moveList: MoveData[];
   p1Results: (DamageResult | null)[];
   p2Results: (DamageResult | null)[];
-  p1MaxHp: number;
-  p2MaxHp: number;
   actions: Actions;
   onApplySpread: (side: Side, spread: Spread) => void;
   onResetBuild: (side: Side) => void;
@@ -194,7 +195,7 @@ export function ArenaCalculatorLandscape({
   const atk = state[dir];
   const r = results[atk.activeMoveIndex] ?? null;
   const ko = koVerdictFromText(r?.koChanceText);
-  const pct = r ? `${isNaN(r.minPercent) ? '0.0' : r.minPercent}–${isNaN(r.maxPercent) ? '0.0' : r.maxPercent}%` : '—';
+  const pct = r ? `${r.minPercent}–${r.maxPercent}%` : '—';
   const dmg = r ? `${r.minDamage}–${r.maxDamage} dmg` : 'Pick a move';
   const activeMove = atk.moves[atk.activeMoveIndex] as MoveData | null;
   const activeMoveType = activeMove ? REVERSE_TYPE_IDS[r?.moveType ?? activeMove.typeId] : null;

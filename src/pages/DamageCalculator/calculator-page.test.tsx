@@ -22,7 +22,7 @@ vi.mock('@/components/templates/DamageCalculatorTemplate', () => ({
   default: ({ defenderPanel }: { defenderPanel: React.ReactNode }) => <>{defenderPanel}</>,
 }));
 vi.mock('@/features/damage-calculator/components/SidePanel', () => ({ default: () => null }));
-vi.mock('@/features/damage-calculator/components/ResultSummary', () => ({ ResultSummary: () => null }));
+vi.mock('@/components/organisms/ResultsPanel', () => ({ default: () => null }));
 vi.mock('@/features/scan/ScanTeamModal', () => ({ default: ({ host }: { host: typeof page.scan }) => { page.scan = host; return null; } }));
 vi.mock('@/db', () => ({ getDb: async () => ({}) }));
 vi.mock('@/hooks/useViewportMode', () => ({ useViewportMode: () => viewport.mode }));
@@ -31,7 +31,6 @@ vi.mock('@/features/pokemon/hooks/useDex', () => {
   const list = [[445, 'Garchomp'], [279, 'Pelipper'], [10058, 'Mega Garchomp'], [448, 'Lucario'], [10059, 'Mega Lucario']].map(([id, nameEn]) => ({ id, nameEn, baseHp: 100, baseAttack: 100, baseDefense: 100, baseSpAtk: 100, baseSpDef: 100, baseSpeed: 100 }));
   return { usePokemonList: () => list, useMoveList: () => [] };
 });
-vi.mock('@/features/pokemon/utils/type-effectiveness', async (importOriginal) => ({ ...(await importOriginal<object>()), fetchTypeEfficacy: async () => ({}) }));
 vi.mock('@/db/repositories/pokemon.repo', () => ({ pokemonRepository: { getPokemonAbilities: async () => ['Drizzle', 'Rain Dish'] } }));
 
 import DamageCalculatorPage, { type OverlayDefender } from './index';

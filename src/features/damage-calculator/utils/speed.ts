@@ -16,13 +16,6 @@ export function effectiveSpeed(speed: number, opts: { scarf?: boolean; tailwind?
   return s;
 }
 
-/** Format a stat stage as +N / ±0 / -N. */
-export function fmtStage(n: number): string {
-  if (n > 0) return `+${n}`;
-  if (n < 0) return `${n}`;
-  return '±0';
-}
-
 /** Live speed formula string shown under the speed comparison. */
 export function speedFormula(s: SideState): string {
   const mult = natureMultiplier(s.nature, 'spe');

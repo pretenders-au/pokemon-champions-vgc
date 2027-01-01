@@ -49,7 +49,6 @@ describe.each([
 ])('the sheets of the $layout calculator', ({ Calculator, autoFocus, speedColumns, advanced, moves }) => {
   const show = (over: Partial<CalcState> = {}) => render(
     <Calculator
-      {...({ p1MaxHp: 1, p2MaxHp: 1 } as object)}
       state={{ ...state, ...over }} dispatch={dispatch} pokemonList={pokemonList} moveList={[]}
       p1Results={[null, null, null, null]} p2Results={[null, null, null, null]}
       actions={actions} onApplySpread={onApplySpread} onResetBuild={onResetBuild}
