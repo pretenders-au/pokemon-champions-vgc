@@ -1,14 +1,19 @@
 import { championsStat } from '@/features/pokemon/utils/champions-stats';
+import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 
-/** The six stats in the order every screen lists them, with the fields of a Pokémon config that hold each. */
+/** The six stats in the order every screen lists them, with the fields of a Pokémon config that hold each. `short` is for the Arena cards. */
 export const STATS = [
-  { key: 'hp', label: 'HP', baseKey: 'baseHp', spKey: 'spHp' },
-  { key: 'atk', label: 'Atk', baseKey: 'baseAtk', spKey: 'spAtk' },
-  { key: 'def', label: 'Def', baseKey: 'baseDef', spKey: 'spDef' },
-  { key: 'spa', label: 'SpA', baseKey: 'baseSpa', spKey: 'spSpa' },
-  { key: 'spd', label: 'SpD', baseKey: 'baseSpd', spKey: 'spSpd' },
-  { key: 'spe', label: 'Spe', baseKey: 'baseSpe', spKey: 'spSpe' },
+  { key: 'hp', label: 'HP', short: 'H', baseKey: 'baseHp', spKey: 'spHp' },
+  { key: 'atk', label: 'Atk', short: 'A', baseKey: 'baseAtk', spKey: 'spAtk' },
+  { key: 'def', label: 'Def', short: 'B', baseKey: 'baseDef', spKey: 'spDef' },
+  { key: 'spa', label: 'SpA', short: 'C', baseKey: 'baseSpa', spKey: 'spSpa' },
+  { key: 'spd', label: 'SpD', short: 'D', baseKey: 'baseSpd', spKey: 'spSpd' },
+  { key: 'spe', label: 'Spe', short: 'S', baseKey: 'baseSpe', spKey: 'spSpe' },
 ] as const;
+
+/** The SP of a build for a card, e.g. ["H 32", "C 20"], without the stats that have none. */
+export const spSpread = (config: PokemonConfig): string[] =>
+  STATS.filter((s) => config[s.spKey] > 0).map((s) => `${s.short} ${config[s.spKey]}`);
 
 /**
  * Calculates Speed stats based on the custom Pokémon Champions formula:

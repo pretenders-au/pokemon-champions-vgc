@@ -1,3 +1,5 @@
+import { STATS } from '@/features/pokemon/utils/stats';
+
 export const NATURES = [
   "Hardy",
   "Lonely (+ATK, -DEF)",
@@ -133,17 +135,15 @@ export const toggleNature = (nature: string, stat: string, mod: '+' | '-'): stri
   return hinder === stat ? NEUTRAL_NATURE : natureForStatWheel(nature, stat, 0);
 };
 
-/** Single-letter stat labels used across the Arena cards (H/A/B/C/D/S). */
-export const STAT_SHORT: Record<string, string> = { hp: 'H', atk: 'A', def: 'B', spa: 'C', spd: 'D', spe: 'S' };
-
 /**
  * Compact arrow form for a card, e.g. "↑C ↓A". Neutral natures have no pair to point at,
  * so they show their name instead.
  */
 export const natureArrows = (nature: string): string => {
-  const { boostedStat: up, hinderedStat: down } = getNatureStats(nature);
-  if (!up || !down) return getFormattedNature(nature);
-  return `↑${STAT_SHORT[up] ?? up} ↓${STAT_SHORT[down] ?? down}`;
+  const { boostedStat, hinderedStat } = getNatureStats(nature);
+  const up = STATS.find((s) => s.key === boostedStat);
+  const down = STATS.find((s) => s.key === hinderedStat);
+  return up && down ? `↑${up.short} ↓${down.short}` : getFormattedNature(nature);
 };
 
 /** The `NATURES` entry for an English or Chinese name, or null when it isn't a nature. */

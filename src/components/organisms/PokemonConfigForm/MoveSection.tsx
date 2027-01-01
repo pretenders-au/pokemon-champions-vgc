@@ -1,24 +1,17 @@
 import React from 'react';
-import { MoveData } from '@/components/molecules/MoveSearchSelect';
-import MoveSearchSelect from '@/components/molecules/MoveSearchSelect';
+import MoveSearchSelect, { MoveData } from '@/components/molecules/MoveSearchSelect';
 import TypeBadge from '@/components/molecules/TypeBadge';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
+import type { BuildEditor } from '@/features/pokemon/hooks/usePokemonEditor';
 
 interface MoveSectionProps {
   moves: (MoveData | null)[];
   moveList: MoveData[];
-  onSelectMove: (index: number, m: MoveData) => void;
-  onClearMove: (index: number) => void;
+  actions: BuildEditor;
   renderMoveActions?: (move: MoveData | null, index: number) => React.ReactNode;
 }
 
-export const MoveSection: React.FC<MoveSectionProps> = ({
-  moves,
-  moveList,
-  onSelectMove,
-  onClearMove,
-  renderMoveActions
-}) => {
+export const MoveSection: React.FC<MoveSectionProps> = ({ moves, moveList, actions, renderMoveActions }) => {
   return (
     <div className="space-y-4">
       <h3 className="text-[10px] font-black text-ink-3 uppercase tracking-widest">
@@ -40,7 +33,7 @@ export const MoveSection: React.FC<MoveSectionProps> = ({
                   <div className="flex items-center gap-3">
                     {renderMoveActions && renderMoveActions(move, idx)}
                     <button
-                      onClick={() => onClearMove(idx)}
+                      onClick={() => actions.clearMove(idx)}
                       className="p-1.5 hover:bg-danger-soft text-ink-4 hover:text-danger rounded-lg transition-colors"
                     >
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -53,7 +46,7 @@ export const MoveSection: React.FC<MoveSectionProps> = ({
                 <MoveSearchSelect
                   label=""
                   moveList={moveList}
-                  onSelect={(m) => onSelectMove(idx, m)}
+                  onSelect={(m) => actions.setMove(idx, m)}
                 />
               )}
             </div>
