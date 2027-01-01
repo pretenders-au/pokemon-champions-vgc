@@ -60,3 +60,26 @@ describe('a new battle', () => {
     expect(calcReducer(lastBattle, { type: 'START_BATTLE', payload: 'game 1' })).toBe(lastBattle);
   });
 });
+
+it('loads a team build with fresh HP and cursor and replaces the last form and hit counts', () => {
+  const config = { ...midBattle, hpPercent: 55, activeMoveIndex: 3, baseAtk: 85, type1: 'ice', type2: null };
+  const side = sideReducer({ ...midBattle, formAbility: { 445: 'Rough Skin' }, movesHits: [2, 4, 5, 1] }, {
+    type: 'LOAD_CONFIG',
+    payload: { side: 'p1', pokemon: { ...rillaboom, type2: 'dark' }, config, abilities: ['Overgrow'], movesData: [] },
+  });
+  expect(side).toMatchObject({
+    selectedId: 812, hpPercent: 100, activeMoveIndex: 0, baseAtk: 85, type1: 'ice', type2: 'dark',
+    movesHits: [3, 3, 3, 3], abilities: ['Overgrow'], ...onTheField,
+  });
+  expect(side.formAbility).toBeUndefined();
+});
+
+it('limits stages and edits crit and hit counts on only the requested side and slot', () => {
+  const state = calcReducer(initialState, { type: 'SET_STAT_STAGE', payload: { side: 'p2', stat: 'atk', val: -8 } });
+  const hits = calcReducer(state, { type: 'SET_MOVE_HITS', payload: { side: 'p2', index: 1, val: 5 } });
+  const crit = calcReducer(hits, { type: 'TOGGLE_MOVE_CRIT', payload: { side: 'p2', index: 3 } });
+  expect(crit.p1).toBe(initialState.p1);
+  expect(crit.p2).toMatchObject({
+    stages: { atk: -6 }, movesHits: [3, 5, 3, 3], movesForceCrit: [false, false, false, true],
+  });
+});

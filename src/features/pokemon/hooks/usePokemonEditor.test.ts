@@ -44,3 +44,51 @@ describe('usePokemonEditor — Showdown import', () => {
     }
   });
 });
+
+it('edits the selected build and restores the saved HP and active slot', async () => {
+  const { result } = renderHook(() => usePokemonEditor());
+  const { editor, loadConfig } = result.current;
+  const shield = { id: 681, type1: 'steel', type2: 'ghost', baseAttack: 50, baseDefense: 140 };
+  await act(async () => { await editor.selectPokemon(shield); });
+  expect(result.current.state).toMatchObject({ selectedId: 681, form: 'Shield', activeAbility: 'Sand Veil' });
+  act(() => {
+    editor.setSp('spAtk', 40);
+    editor.setNature('Hardy');
+    editor.toggleNature('atk', '+');
+    editor.setItem('Life Orb');
+    editor.setAbility('Rough Skin');
+    editor.setMove(2, moveList[0]);
+    editor.toggleTypeOverride();
+    editor.setType(2, 'fire');
+    editor.toggleAegislashForm!();
+  });
+  const edited = result.current.state;
+  expect(edited).toMatchObject({
+    spAtk: 32, nature: 'Adamant (+ATK, -SPA)', item: 'Life Orb', activeAbility: 'Rough Skin',
+    activeMoveIndex: 2, moves: [null, null, moveList[0], null], isTypeOverridden: true,
+    type2: 'fire', form: 'Blade',
+  });
+  expect(edited.baseAtk).toBe(140);
+  act(() => {
+    editor.clearMove(2);
+    editor.resetStats!();
+    editor.setNature('Hardy');
+  });
+  expect(result.current.state).toMatchObject({ spAtk: 0, nature: 'Hardy', moves: [null, null, null, null] });
+  act(() => loadConfig({ ...edited, hpPercent: 35 }));
+  expect(result.current.state).toEqual({ ...edited, hpPercent: 35 });
+  expect(result.current.loadConfig).toBe(loadConfig);
+});
+
+it('applies a preset by species and move name, leaving unrecognized and unused slots empty', async () => {
+  const { result } = renderHook(() => usePokemonEditor());
+  const preset = {
+    pokemonName: 'Garchomp', nature: 'Jolly', ability: 'Rough Skin', item: 'Life Orb',
+    moves: ['Dragon Claw', 'Missing', 'Earthquake'], sp: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+  };
+  await act(async () => { await result.current.handleSelectPreset(preset, pokemonList, moveList); });
+  expect(result.current.state).toMatchObject({
+    selectedId: 445, nature: 'Jolly (+SPE, -SPA)', activeAbility: 'Rough Skin', item: 'Life Orb',
+    moves: [moveList[0], null, moveList[1], null], activeMoveIndex: 0, spSpe: 32,
+  });
+});
