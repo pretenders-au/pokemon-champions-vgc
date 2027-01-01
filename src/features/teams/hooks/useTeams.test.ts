@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useTeams } from './useTeams';
 import { TEAMS_KEY } from '@/db/repositories/team.repo';
+import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 
 const pokedex = vi.hoisted(() => ({ file: Promise.resolve() as Promise<unknown> }));
 vi.mock('@/db', () => ({ getDb: () => pokedex.file }));
@@ -24,6 +25,7 @@ const setup = async () => {
 
 describe('useTeams', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
     pokedex.file = Promise.resolve();
   });
@@ -74,5 +76,25 @@ describe('useTeams', () => {
     store('Scanned');
     await act(async () => { await result.current.createTeam('Mine'); });
     expect(names()).toEqual(['Mine', 'Scanned']);
+  });
+
+  it('says so when a team cannot be stored, and lets the screen know', async () => {
+    store('A');
+    const { result, names } = await setup();
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    const [team] = result.current.teams;
+    for (const save of [
+      () => result.current.createTeam('Mine'),
+      () => result.current.updateTeam('A', () => ({ name: 'B', members: [] })),
+      () => result.current.saveMember(team, null, { selectedId: 445 } as PokemonConfig),
+      () => result.current.deleteTeam('A'),
+    ]) {
+      alert.mockClear();
+      await act(async () => { await expect(save()).rejects.toThrow('full'); });
+      expect(alert.mock.calls).toEqual([['Your change was not saved. Storage may be full or blocked. Free up some space and try again.']]);
+    }
+    expect(names()).toEqual(['A']);
   });
 });

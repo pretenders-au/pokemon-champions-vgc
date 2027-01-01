@@ -147,6 +147,7 @@ export function useTeamDetail(id: string | undefined) {
         await saveTeam(() => newMembers);
       } catch (err) {
         console.error('Failed to import team:', err);
+        return;
       }
 
       if (corrections.length > 0) {
@@ -174,6 +175,7 @@ export function useTeamDetail(id: string | undefined) {
       await saveTeam((members) => [...members.map((m) => m.configuration), newConfig]);
     } catch (err) {
       console.error('Failed to add Pokémon via Showdown:', err);
+      return;
     }
 
     if (corrections.length > 0) {
