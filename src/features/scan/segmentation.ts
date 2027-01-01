@@ -75,6 +75,7 @@ function isOpponentPanelColumnPixel(r: number, g: number, b: number): boolean {
 }
 
 function isOpponentPanelRowPixel(r: number, g: number, b: number): boolean {
+  if (r <= g || r <= b) return false;
   if (isOpponentPanelColumnPixel(r, g, b)) return true;
   const [h, s, v] = rgbToHsv(r, g, b);
   return (h <= 22 || h >= 338) && s >= 0.32 && v >= 0.18;
@@ -413,31 +414,35 @@ function scanCard(
   const y1 = Math.min(img.height, tile.y + tile.h - 2);
   if (y1 - y0 < 4) return null;
 
-  const isContent = (x: number, y: number) => {
-    const i = (y * img.width + x) * 4;
-    return !isCardPixel(img.data[i], img.data[i + 1], img.data[i + 2]);
-  };
+  // Reuse the same color decisions for trimming, runs and their annotations.
+  const left = Math.max(0, tile.x);
+  let x0 = left;
+  let x1 = Math.min(img.width, tile.x + tile.w);
+  const width = x1 - left;
+  if (width < 4) return null;
+  const content = new Uint8Array(width * (y1 - y0));
+  const counts = new Uint32Array(width);
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0, i = (y * img.width + left) * 4; x < width; x++, i += 4) {
+      if (isCardPixel(img.data[i], img.data[i + 1], img.data[i + 2])) continue;
+      content[(y - y0) * width + x] = 1;
+      counts[x]++;
+    }
+  }
+  const isContent = (x: number, y: number) => content[(y - y0) * width + x - left];
 
   // Trim the tile to the card's true x-extent: detection pads the boxes with
   // background columns that contain no card-colored pixels at all, and those
   // would otherwise read as tall "content".
-  const cardCols = (x: number) => {
-    let cnt = 0;
-    for (let y = y0; y < y1; y++) if (!isContent(x, y)) cnt++;
-    return cnt;
-  };
+  const cardCols = (x: number) => y1 - y0 - counts[x - left];
   const minCard = Math.max(2, (y1 - y0) * 0.05);
-  let x0 = Math.max(0, tile.x);
-  let x1 = Math.min(img.width, tile.x + tile.w);
   while (x0 < x1 && cardCols(x0) <= minCard) x0++;
   while (x1 > x0 && cardCols(x1 - 1) <= minCard) x1--;
   if (x1 - x0 < 4) return null;
 
   const colFlags: boolean[] = [];
   for (let x = x0; x < x1; x++) {
-    let cnt = 0;
-    for (let y = y0; y < y1; y++) if (isContent(x, y)) cnt++;
-    colFlags.push(cnt > (y1 - y0) * 0.15);
+    colFlags.push(counts[x - left] > (y1 - y0) * 0.15);
   }
 
   const annotate = (r: { start: number; end: number }): RunInfo => {
