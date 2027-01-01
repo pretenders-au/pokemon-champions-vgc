@@ -7,6 +7,7 @@ import { calculateHP, calculateStat, isSpreadMove } from '@/features/damage-calc
 import { megaCycleTarget } from '@/features/damage-calculator/utils/mega';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
 import { natureForStatWheel, natureMultiplier, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
+import { STATS } from '@/features/pokemon/utils/stats';
 import { Sprite, KOVerdict, koVerdictFromText, Icon, TypeBadge, WheelPicker, SP_OPTIONS, RANK_OPTIONS, NATURE_OPTIONS } from '@/design-system/arena';
 import type { KoTone } from '@/design-system/arena';
 import { sideEffectsOn } from './ArenaAdvancedSheet';
@@ -14,6 +15,8 @@ import { ArenaBattlefieldRow } from './ArenaBattlefieldRow';
 import { CalculatorSpeedView, CalculatorView, useCalculatorSheets, ViewSwitch, type ArenaCalculatorProps } from './calculatorParts';
 
 type Side = 'p1' | 'p2';
+type Stat = (typeof STATS)[number];
+const [HP, ATK, DEF, SPA, SPD] = STATS;
 
 const KO_COLOR: Record<KoTone, string> = { safe: 'var(--safe)', danger: 'var(--danger)', field: 'var(--field)' };
 
@@ -180,19 +183,29 @@ export function ArenaCalculatorLandscape(props: ArenaCalculatorProps) {
   // physical → atk/def, special (or no move) → spa/spd. Mirrors the portrait build.
   const p1ActiveMove = state.p1.moves[state.p1.activeMoveIndex] as MoveData | null;
   const p1MoveIsPhysical = p1ActiveMove?.damageClassId === 2;
-  const p1OffKey: keyof SideState = p1MoveIsPhysical ? 'spAtk' : 'spSpa';
-  const p1OffLabel = p1MoveIsPhysical ? 'Atk SP' : 'SpA SP';
-  const p1RankStat = p1MoveIsPhysical ? 'atk' : 'spa';
-  const p2DefKey: keyof SideState = p1MoveIsPhysical ? 'spDef' : 'spSpd';
-  const p2DefLabel = p1MoveIsPhysical ? 'Def SP' : 'SpD SP';
-  const p2RankStat = p1MoveIsPhysical ? 'def' : 'spd';
+  const offStat = p1MoveIsPhysical ? ATK : SPA;
+  const defStat = p1MoveIsPhysical ? DEF : SPD;
 
-  // Nature wheel: index 0 = hinder, 1 = neutral, 2 = boost, for one stat.
-  const natIdx = (s: SideState, stat: string) => natureWheelIndex(s.nature, stat);
-  const setNatureWheel = (side: Side, stat: string, target: number) => {
-    if (target === natIdx(state[side], stat)) return;
-    dispatch({ type: 'SET_NATURE', payload: { side, nature: natureForStatWheel(state[side].nature, stat, target) } });
+  const natureWheel = (side: Side, { key }: Stat) => {
+    const { nature } = state[side];
+    const index = natureWheelIndex(nature, key); // 0 = hinder, 1 = neutral, 2 = boost
+    return (
+      <WheelPicker label="Nature" options={NATURE_OPTIONS} active={index !== 1} index={index}
+        onChange={(i) => { if (i !== index) dispatch({ type: 'SET_NATURE', payload: { side, nature: natureForStatWheel(nature, key, i) } }); }} />
+    );
   };
+  const spWheel = (side: Side, { label, spKey }: Stat) => (
+    <WheelPicker label={`${label} SP`} options={SP_OPTIONS} active={state[side][spKey] > 0} index={state[side][spKey]}
+      onChange={(i) => dispatch({ type: 'SET_SP', payload: { side, key: spKey, val: i } })} />
+  );
+  const rankWheel = (side: Side, { key }: Stat) => {
+    const stage = state[side].stages[key] || 0;
+    return (
+      <WheelPicker label="Rank" options={RANK_OPTIONS} active={stage !== 0} index={stage + 6}
+        onChange={(i) => dispatch({ type: 'SET_STAT_STAGE', payload: { side, stat: key, val: i - 6 } })} />
+    );
+  };
+
   const stepHp = (delta: number) =>
     dispatch({ type: 'SET_HP_PERCENT', payload: { side: 'p2', val: Math.max(0, Math.min(100, state.p2.hpPercent + delta)) } });
 
@@ -249,14 +262,9 @@ export function ArenaCalculatorLandscape(props: ArenaCalculatorProps) {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 5 }}>
-          <WheelPicker label="Nature" options={NATURE_OPTIONS} active={natIdx(state.p1, p1RankStat) !== 1}
-            index={natIdx(state.p1, p1RankStat)} onChange={(i) => setNatureWheel('p1', p1RankStat, i)} />
-          <WheelPicker label={p1OffLabel} options={SP_OPTIONS} active={(state.p1[p1OffKey] as number) > 0}
-            index={state.p1[p1OffKey] as number}
-            onChange={(i) => dispatch({ type: 'SET_SP', payload: { side: 'p1', key: p1OffKey as string, val: i } })} />
-          <WheelPicker label="Rank" options={RANK_OPTIONS} active={(state.p1.stages[p1RankStat] || 0) !== 0}
-            index={(state.p1.stages[p1RankStat] || 0) + 6}
-            onChange={(i) => dispatch({ type: 'SET_STAT_STAGE', payload: { side: 'p1', stat: p1RankStat, val: i - 6 } })} />
+          {natureWheel('p1', offStat)}
+          {spWheel('p1', offStat)}
+          {rankWheel('p1', offStat)}
         </div>
 
         <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
@@ -391,17 +399,10 @@ export function ArenaCalculatorLandscape(props: ArenaCalculatorProps) {
         />
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 4 }}>
-          <WheelPicker label="Nature" options={NATURE_OPTIONS} active={natIdx(state.p2, p2RankStat) !== 1}
-            index={natIdx(state.p2, p2RankStat)} onChange={(i) => setNatureWheel('p2', p2RankStat, i)} />
-          <WheelPicker label="HP SP" options={SP_OPTIONS} active={state.p2.spHp > 0}
-            index={state.p2.spHp}
-            onChange={(i) => dispatch({ type: 'SET_SP', payload: { side: 'p2', key: 'spHp', val: i } })} />
-          <WheelPicker label={p2DefLabel} options={SP_OPTIONS} active={(state.p2[p2DefKey] as number) > 0}
-            index={state.p2[p2DefKey] as number}
-            onChange={(i) => dispatch({ type: 'SET_SP', payload: { side: 'p2', key: p2DefKey as string, val: i } })} />
-          <WheelPicker label="Rank" options={RANK_OPTIONS} active={(state.p2.stages[p2RankStat] || 0) !== 0}
-            index={(state.p2.stages[p2RankStat] || 0) + 6}
-            onChange={(i) => dispatch({ type: 'SET_STAT_STAGE', payload: { side: 'p2', stat: p2RankStat, val: i - 6 } })} />
+          {natureWheel('p2', defStat)}
+          {spWheel('p2', HP)}
+          {spWheel('p2', defStat)}
+          {rankWheel('p2', defStat)}
         </div>
 
         <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
