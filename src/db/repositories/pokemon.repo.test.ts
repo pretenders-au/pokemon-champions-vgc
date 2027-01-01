@@ -39,8 +39,8 @@ describe('the dex', () => {
 
   it('gives weights in kilograms', async () => {
     const { pokemonRepository } = await load();
-    const weights = await Promise.all([6, 445, 987].map(async (id) => (await pokemonRepository.getPokemonById(id))!.weightKg));
-    expect(weights).toEqual([90.5, 95, 4]);
+    const weights = await Promise.all([6, 445, 987, 925].map(async (id) => (await pokemonRepository.getPokemonById(id))!.weightKg));
+    expect(weights).toEqual([90.5, 95, 4, 2.8]); // 925 is Maushold's Family of Four, heavier than that of Three
   });
 
   it('offers every move a Pokémon learns, and none the damage engine does not know', async () => {
