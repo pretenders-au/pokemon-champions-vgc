@@ -1,6 +1,12 @@
 import React from 'react';
 import { TYPE_COLORS, getTypeName } from '@/features/pokemon/utils/pokemon-types';
-import TypeIcon from '@/components/molecules/TypeIcon';
+
+// Import all icons using Vite's glob import
+const icons = import.meta.glob<string>('@icons/*.svg', {
+  eager: true,
+  query: '?url',
+  import: 'default'
+});
 
 interface TypeBadgeProps {
   type: string;
@@ -11,6 +17,7 @@ interface TypeBadgeProps {
 const TypeBadge: React.FC<TypeBadgeProps> = ({ type, size = 'sm', className = '' }) => {
   const color = TYPE_COLORS[type.toLowerCase()] || 'var(--type-normal)';
   const name = getTypeName(type);
+  const iconUrl = icons[`/src/assets/icons/${type.toLowerCase()}.svg`];
 
   const sizeClasses = {
     sm: 'px-2 py-0.5 text-[10px] space-x-1',
@@ -26,7 +33,9 @@ const TypeBadge: React.FC<TypeBadgeProps> = ({ type, size = 'sm', className = ''
         color,
       }}
     >
-      <TypeIcon type={type} className={size === 'sm' ? 'w-3 h-3' : 'w-4 h-4'} />
+      {iconUrl && (
+        <img loading="lazy" decoding="async" src={iconUrl} alt={`${type} icon`} className={size === 'sm' ? 'w-3 h-3' : 'w-4 h-4'} />
+      )}
       <span>{name}</span>
     </div>
   );

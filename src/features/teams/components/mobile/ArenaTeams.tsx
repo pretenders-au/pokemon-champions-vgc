@@ -1,6 +1,7 @@
 import React from 'react';
-import { Card, Badge, Button, Icon, Sprite, ItemIcon, type IconName } from '@/design-system/arena';
+import { Card, Badge, Button, Icon, Sprite, ItemIcon } from '@/design-system/arena';
 import type { TeamWithMembers } from '@/features/teams/hooks/useTeams';
+import { CardActions } from './cardParts';
 
 export interface ArenaTeamsProps {
   teams: TeamWithMembers[];
@@ -36,11 +37,6 @@ const TeamCard: React.FC<{
   team: TeamWithMembers;
   onOpen: () => void; onExport: () => void; onDelete: () => void;
 }> = ({ team, onOpen, onExport, onDelete }) => {
-  const footerActions: { label: string; icon: IconName; tone: string; onClick: () => void }[] = [
-    { label: 'Edit', icon: 'pencil', tone: 'var(--ink-2)', onClick: onOpen },
-    { label: 'Export', icon: 'share', tone: 'var(--ink-2)', onClick: onExport },
-    { label: 'Delete', icon: 'trash-2', tone: 'var(--danger)', onClick: onDelete },
-  ];
   const n = team.members.length;
 
   return (
@@ -63,18 +59,7 @@ const TeamCard: React.FC<{
           })}
         </div>
       </div>
-      <div style={{ display: 'flex', borderTop: '1px solid var(--line-1)' }}>
-        {footerActions.map((a, i) => (
-          <button key={a.label} onClick={a.onClick} style={{
-            flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-            height: 46, background: 'transparent', border: 'none',
-            borderLeft: i ? '1px solid var(--line-1)' : 'none', cursor: 'pointer',
-            color: a.tone, fontFamily: 'var(--font-ui)', fontSize: 13, fontWeight: 700,
-          }}>
-            <Icon name={a.icon} size={15} color={a.tone} />{a.label}
-          </button>
-        ))}
-      </div>
+      <CardActions onEdit={onOpen} onExport={onExport} onRemove={onDelete} removeLabel="Delete" />
     </Card>
   );
 };

@@ -14,17 +14,7 @@ export interface ParsedShowdownSet {
 }
 
 export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null => {
-  const lines = exportText.trim().split('\n').map(line => line.trim());
-  if (lines.length === 0) return null;
-
-  // Find the first non-empty line to start parsing the first set
-  let startIndex = 0;
-  while (startIndex < lines.length && lines[startIndex] === '') {
-    startIndex++;
-  }
-  if (startIndex >= lines.length) return null;
-
-  const firstLine = lines[startIndex];
+  const [firstLine, ...lines] = exportText.trim().split('\n').map(line => line.trim());
   const itemMatch = firstLine.match(/@\s+(.+)$/);
   const item = itemMatch ? itemMatch[1].trim() : null;
 
@@ -62,9 +52,7 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
   };
 
   let hasNature = false;
-  for (let i = startIndex + 1; i < lines.length; i++) {
-    const line = lines[i];
-
+  for (const line of lines) {
     // If we hit an empty line, assume it's the end of the first set
     if (line === '') {
       break;
@@ -104,11 +92,7 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
       const isAlreadySP = isSpPrefix || (maxValue <= 32 && totalValue <= SP_TOTAL);
 
       for (const key of Object.keys(tempVals) as Array<keyof typeof parsed.evs>) {
-        if (isAlreadySP) {
-          parsed.evs[key] = tempVals[key];
-        } else {
-          parsed.evs[key] = convertEvToSp(tempVals[key]);
-        }
+        parsed.evs[key] = isAlreadySP ? tempVals[key] : convertEvToSp(tempVals[key]);
       }
       continue;
     }
@@ -129,8 +113,7 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
 
     if (line.startsWith('- ')) {
       if (parsed.moves.length < 4) {
-        let moveName = line.replace(/^- /, '').trim();
-        parsed.moves.push(moveName);
+        parsed.moves.push(line.replace(/^- /, '').trim());
       }
       continue;
     }
@@ -142,14 +125,5 @@ export const parseShowdownSet = (exportText: string): ParsedShowdownSet | null =
 export const parseShowdownTeam = (exportText: string): ParsedShowdownSet[] => {
   // Split by one or more empty lines, without the titles of a Showdown backup: "=== [format] name ==="
   const blocks = exportText.replace(/^===.*=== *$/gm, '').split(/\n\s*\n/);
-  const sets: ParsedShowdownSet[] = [];
-  
-  for (const block of blocks) {
-    const parsed = parseShowdownSet(block);
-    if (parsed) {
-      sets.push(parsed);
-    }
-  }
-  
-  return sets;
+  return blocks.flatMap((block) => parseShowdownSet(block) ?? []);
 };

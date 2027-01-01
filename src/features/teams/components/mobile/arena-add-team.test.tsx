@@ -299,3 +299,19 @@ describe('ArenaAddTeam — editing a team', () => {
     expect(screen.getByText('save scan')).toBe(saveScan);
   });
 });
+
+it('adds a Pokémon in the Build tab with nothing chosen yet, in the form teams are stored in', async () => {
+  const onCreate = vi.fn();
+  render(<ArenaAddTeam portrait={false} pokemonList={pokemonList} moveList={moveList} onBack={vi.fn()} onScanSave={vi.fn()} onCreate={onCreate} />);
+  fireEvent.click(screen.getByText('Build'));
+  fireEvent.change(screen.getByPlaceholderText('Search Pokemon...'), { target: { value: 'char' } });
+  await act(async () => { fireEvent.click(screen.getByText('Charizard')); });
+  fireEvent.click(screen.getByText('Create team'));
+  // As text: two windows compare stored Pokémon as text, so the order of the fields counts.
+  expect(JSON.stringify(onCreate.mock.calls[0][1])).toBe(JSON.stringify([{
+    selectedId: 6, type1: 'fire', type2: 'flying',
+    baseHp: 78, baseAtk: 84, baseDef: 78, baseSpa: 109, baseSpd: 85, baseSpe: 100,
+    spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
+    nature: 'Hardy', moves: [null, null, null, null], activeMoveIndex: 0, abilities: ['Blaze'], activeAbility: 'Blaze', item: null, hpPercent: 100, isTypeOverridden: false,
+  }]));
+});

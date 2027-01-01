@@ -3,29 +3,19 @@ import PokemonSearchSelect, { PokemonBaseStats } from '@/components/molecules/Po
 import ItemSearchSelect from '@/components/molecules/ItemSearchSelect';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import ItemImage from '@/components/atoms/ItemImage';
-import { AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
+import { AEGISLASH_ID, type PokemonConfig, type BuildEditor } from '@/features/pokemon/hooks/usePokemonEditor';
 
 interface TopSectionProps {
   title?: string;
-  selectedId: number | null;
+  config: PokemonConfig;
+  actions: BuildEditor;
   selectedPokemon?: PokemonBaseStats;
-  form?: 'Shield' | 'Blade';
   pokemonList: PokemonBaseStats[];
-  item: string | null;
-  onSelectPokemon: (p: PokemonBaseStats) => void;
-  onItemChange: (item: string | null) => void;
 }
 
-export const TopSection: React.FC<TopSectionProps> = ({
-  title,
-  selectedId,
-  selectedPokemon,
-  form,
-  pokemonList,
-  item,
-  onSelectPokemon,
-  onItemChange
-}) => {
+export const TopSection: React.FC<TopSectionProps> = ({ title, config, actions, selectedPokemon, pokemonList }) => {
+  const { selectedId, form, item } = config;
+
   return (
     <div className="flex items-center gap-4">
       {/* Pokemon Avatar */}
@@ -44,14 +34,13 @@ export const TopSection: React.FC<TopSectionProps> = ({
             SELECT {title?.toUpperCase() || "POKÉMON 1"}
           </label>
           <PokemonSearchSelect
-            label=""
             pokemonList={pokemonList}
             selectedPokemonName={selectedPokemon
               ? (selectedPokemon.id === AEGISLASH_ID && form
                   ? `${selectedPokemon.nameEn} (${form})`
                   : selectedPokemon.nameEn)
               : undefined}
-            onSelect={onSelectPokemon}
+            onSelect={actions.selectPokemon}
           />
         </div>
 
@@ -67,7 +56,7 @@ export const TopSection: React.FC<TopSectionProps> = ({
             <ItemSearchSelect
               label="HOLD ITEM"
               selectedItem={item}
-              onSelect={onItemChange}
+              onSelect={actions.setItem}
             />
           </div>
         </div>

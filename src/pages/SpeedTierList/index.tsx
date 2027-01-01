@@ -1,23 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { pokemonRepository } from '@/db/repositories/pokemon.repo';
 import SpeedTierTemplate from '@/components/templates/SpeedTierTemplate';
-import TierSection from '@/components/organisms/TierSection';
+import StatGridItem, { PokemonWithSpeeds } from '@/components/molecules/StatGridItem';
+import Typography from '@/components/atoms/Typography';
 import PokemonDetailModal, { FullPokemonDetail } from '@/components/organisms/PokemonDetailModal';
 import { useFormat } from '@/features/formats/FormatContext';
 import { useViewportMode } from '@/hooks/useViewportMode';
 import { ArenaSpeedTiers } from './ArenaSpeedTiers';
 import { ArenaSpeedTiersLandscape } from './ArenaSpeedTiersLandscape';
 
-export interface PokemonWithSpeeds {
-  id: number;
-  name: string;
-  nameZh: string | null;
-  baseSpeed: number;
-  maxPlus: number;
-  maxNeutral: number;
-  uninvested: number;
-  minMinus: number;
-}
+export type { PokemonWithSpeeds };
 
 const SpeedTierPage: React.FC = () => {
   const { format } = useFormat();
@@ -123,12 +115,17 @@ const SpeedTierPage: React.FC = () => {
       emptyMessage={`No speed data found for ${format}.`}
     >
       {groupedPokemon.map((group) => (
-        <TierSection 
-          key={group.baseSpeed} 
-          baseSpeed={group.baseSpeed} 
-          pokemon={group.pokemon} 
-          onSelectPokemon={handleSelectPokemon}
-        />
+        <div key={group.baseSpeed} className="bg-card border border-line rounded-xl overflow-hidden">
+          <div className="bg-inset px-4 py-2 border-b border-line">
+            <Typography variant="h2">Base {group.baseSpeed}</Typography>
+          </div>
+
+          <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {group.pokemon.map((p) => (
+              <StatGridItem key={p.id} pokemon={p} onSelect={handleSelectPokemon} />
+            ))}
+          </div>
+        </div>
       ))}
 
       {detailedPokemon && (

@@ -9,6 +9,7 @@ import { convertSpToEv, capSpToBudget, isOverSpBudget, SP_TOTAL } from '@/featur
 import { getNatureFromStats, getNatureStats, natureMultiplier, natureForStatWheel, natureWheelIndex } from '@/features/pokemon/utils/pokemon-natures';
 import { formatShowdownSet } from '@/features/pokemon/utils/showdown-formatter';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
+import { STATS } from '@/features/pokemon/utils/stats';
 import ItemSearchSelect from '@/components/molecules/ItemSearchSelect';
 import ItemImage from '@/components/atoms/ItemImage';
 
@@ -29,15 +30,9 @@ export interface ArenaReviewMonProps {
   portrait: boolean;
 }
 
-const STATS: { key: string; label: string; short: string; ev: string; baseKey: keyof PokemonConfig; spKey: keyof PokemonConfig }[] = [
-  { key: 'hp', label: 'HP', short: 'H', ev: 'HP', baseKey: 'baseHp', spKey: 'spHp' },
-  { key: 'atk', label: 'Atk', short: 'A', ev: 'Atk', baseKey: 'baseAtk', spKey: 'spAtk' },
-  { key: 'def', label: 'Def', short: 'B', ev: 'Def', baseKey: 'baseDef', spKey: 'spDef' },
-  { key: 'spa', label: 'SpA', short: 'C', ev: 'SpA', baseKey: 'baseSpa', spKey: 'spSpa' },
-  { key: 'spd', label: 'SpD', short: 'D', ev: 'SpD', baseKey: 'baseSpd', spKey: 'spSpd' },
-  { key: 'spe', label: 'Spe', short: 'S', ev: 'Spe', baseKey: 'baseSpe', spKey: 'spSpe' },
-];
 const SP_MAX = 32;
+
+type SpKey = (typeof STATS)[number]['spKey'];
 
 const micro: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-3)' };
 const textInput: React.CSSProperties = {
@@ -50,6 +45,13 @@ const footerBtn = (primary: boolean): React.CSSProperties => ({
   background: primary ? 'var(--accent)' : 'var(--surface-inset)', border: primary ? 'none' : '1px solid var(--line-2)',
   color: primary ? '#0a0f1a' : 'var(--ink-2)',
 });
+
+/** The list a field opens, and what catches a click beside it. */
+const dropdown: React.CSSProperties = {
+  position: 'absolute', left: 0, right: 0, zIndex: 100, background: 'var(--surface-card)', border: '1px solid var(--line-2)',
+  borderRadius: 'var(--r-md)', boxShadow: 'var(--shadow-pop)', overflowY: 'auto', padding: 4, display: 'flex', flexDirection: 'column', gap: 2,
+};
+const backdrop: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 90 };
 
 /**
  * MoveField — app-styled move autocomplete replacing the native <datalist>
@@ -93,8 +95,8 @@ const MoveField: React.FC<{ index: number; value: MoveData | null; moveList: Mov
         />
         {open && results.length > 0 && (
           <>
-            <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 90 }} />
-            <div style={{ position: 'absolute', [index >= 2 ? 'bottom' : 'top']: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 100, background: 'var(--surface-card)', border: '1px solid var(--line-2)', borderRadius: 'var(--r-md)', boxShadow: 'var(--shadow-pop)', maxHeight: 208, overflowY: 'auto', padding: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div onClick={close} style={backdrop} />
+            <div style={{ ...dropdown, [index >= 2 ? 'bottom' : 'top']: 'calc(100% + 4px)', maxHeight: 208 }}>
               {results.map((m, i) => {
                 const rt = REVERSE_TYPE_IDS[m.typeId] ?? 'normal';
                 const on = i === active;
@@ -127,52 +129,41 @@ const MoveField: React.FC<{ index: number; value: MoveData | null; moveList: Mov
 export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName, pokemonList, moveList, onBack, onSave, onSendToCalc, saveLabel, banner, portrait }) => {
   const c = member.configuration;
   const species = pokemonList.find((p) => p.id === c.selectedId);
-  const [sp, setSp] = useState<Record<string, number>>({
+  const [sp, setSp] = useState<Record<SpKey, number>>({
     spHp: c.spHp, spAtk: c.spAtk, spDef: c.spDef, spSpa: c.spSpa, spSpd: c.spSpd, spSpe: c.spSpe,
   });
-  const initialNature = getNatureStats(c.nature);
-  const [up, setUp] = useState<string | null>(initialNature.boostedStat);
-  const [down, setDown] = useState<string | null>(initialNature.hinderedStat);
+  const [nature, setNature] = useState(() => {
+    const { boostedStat, hinderedStat } = getNatureStats(c.nature);
+    return getNatureFromStats(boostedStat, hinderedStat); // one name for all five neutral natures
+  });
   const [item, setItem] = useState(c.item ?? '');
   const [ability, setAbility] = useState(c.activeAbility ?? '');
   const [moves, setMoves] = useState<(MoveData | null)[]>([0, 1, 2, 3].map((i) => c.moves[i] ?? null));
   const [isAbilityOpen, setIsAbilityOpen] = useState(false);
   const [hoveredAbilityIndex, setHoveredAbilityIndex] = useState<number | null>(null);
 
-  const spTotal = STATS.reduce((a, s) => a + sp[s.spKey as string], 0);
+  const spTotal = STATS.reduce((a, s) => a + sp[s.spKey], 0);
 
-  const setSpVal = (spKey: string, v: number) => {
+  const setSpVal = (spKey: SpKey, v: number) => {
     const targetVal = Math.max(0, Math.min(SP_MAX, v || 0));
     setSp((prev) => ({ ...prev, [spKey]: capSpToBudget(targetVal, spTotal, sp[spKey]) }));
-  };
-  // A lone boost is not a nature: read the multiplier off the nature these two resolve to,
-  // so the displayed stat matches what the damage engine will compute.
-  const natMult = (key: string) => natureMultiplier(getNatureFromStats(up, down), key);
-  const valueFor = (key: string, baseKey: keyof PokemonConfig, spKey: keyof PokemonConfig) => {
-    const base = c[baseKey] as number;
-    return key === 'hp' ? championsHP(base, sp[spKey as string]) : championsStat(base, sp[spKey as string], natMult(key));
   };
   // One button per stat, cycling neutral -> boost -> hinder -> neutral. Each position is a
   // real nature: natureForStatWheel pairs the tuned stat with the conventional dump stat,
   // so the button can never leave a half-set nature behind.
   const cycleNature = (key: string) => {
     if (key === 'hp') return;
-    const nature = getNatureFromStats(up, down);
-    const next = natureWheelIndex(nature, key) === 1 ? 2 : natureWheelIndex(nature, key) === 2 ? 0 : 1;
-    const { boostedStat, hinderedStat } = getNatureStats(natureForStatWheel(nature, key, next));
-    setUp(boostedStat);
-    setDown(hinderedStat);
+    setNature(natureForStatWheel(nature, key, [1, 2, 0][natureWheelIndex(nature, key)]));
   };
 
   const buildConfig = (): PokemonConfig => ({
     ...c,
-    spHp: sp.spHp, spAtk: sp.spAtk, spDef: sp.spDef, spSpa: sp.spSpa, spSpd: sp.spSpd, spSpe: sp.spSpe,
-    nature: getNatureFromStats(up, down),
+    ...sp,
+    nature,
     item: item.trim() || null, activeAbility: ability.trim() || null, moves,
   });
 
-  const evParts = STATS.filter((s) => convertSpToEv(sp[s.spKey as string]) > 0).map((s) => `${convertSpToEv(sp[s.spKey as string])} ${s.ev}`);
-  const evTotal = STATS.reduce((a, s) => a + convertSpToEv(sp[s.spKey as string]), 0);
+  const evParts = STATS.filter((s) => sp[s.spKey] > 0).map((s) => `${convertSpToEv(sp[s.spKey])} ${s.label}`);
 
   const exportShowdown = () => {
     const text = formatShowdownSet(buildConfig(), species?.nameEn ?? 'Pokemon');
@@ -223,10 +214,8 @@ export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName
                 )}
                 <div style={{ flex: 1 }}>
                   <ItemSearchSelect
-                    label=""
                     selectedItem={item || null}
                     onSelect={(val) => setItem(val || '')}
-                    hideClear
                   />
                 </div>
                 {item && (
@@ -286,34 +275,8 @@ export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName
                 </button>
                 {isAbilityOpen && (
                   <>
-                    <div
-                      onClick={() => setIsAbilityOpen(false)}
-                      style={{
-                        position: 'fixed',
-                        inset: 0,
-                        zIndex: 90,
-                        background: 'transparent',
-                      }}
-                    />
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: 'calc(100% + 4px)',
-                        left: 0,
-                        right: 0,
-                        background: 'var(--surface-card)',
-                        border: '1px solid var(--line-2)',
-                        borderRadius: 'var(--r-md)',
-                        boxShadow: 'var(--shadow-pop)',
-                        zIndex: 100,
-                        maxHeight: '200px',
-                        overflowY: 'auto',
-                        padding: '4px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '2px',
-                      }}
-                    >
+                    <div onClick={() => setIsAbilityOpen(false)} style={backdrop} />
+                    <div style={{ ...dropdown, top: 'calc(100% + 4px)', maxHeight: 200 }}>
                       {(c.abilities && c.abilities.length > 0 ? c.abilities : [ability]).map((a, idx) => {
                         const isSelected = ability === a;
                         const isHovered = hoveredAbilityIndex === idx;
@@ -386,10 +349,8 @@ export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName
             <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>Nature</span>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: 12.5, fontWeight: 700, color: 'var(--ink-1)' }}>
               {(() => {
-                const natStr = getNatureFromStats(up, down);
-                if (!up || !down || up === down) return natStr;
-                const match = natStr.match(/^([^(]+)\(\+([^,]+),\s*-([^)]+)\)$/);
-                if (!match) return natStr;
+                const match = nature.match(/^([^(]+)\(\+([^,]+),\s*-([^)]+)\)$/);
+                if (!match) return nature;
                 const [, name, boost, hinder] = match;
                 return (
                   <>
@@ -408,9 +369,11 @@ export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             {STATS.map((s) => {
-              const role = s.key === 'hp' ? 'none' : up === s.key ? 'up' : down === s.key ? 'down' : 'none';
+              const multiplier = natureMultiplier(nature, s.key);
+              const role = multiplier > 1 ? 'up' : multiplier < 1 ? 'down' : 'none';
               const arrow = role === 'up' ? ' ↑' : role === 'down' ? ' ↓' : '';
               const isH = s.key === 'hp';
+              const base = c[s.baseKey];
               return (
                 <div key={s.key} style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   <button
@@ -420,9 +383,9 @@ export const ArenaReviewMon: React.FC<ArenaReviewMonProps> = ({ member, teamName
                       border: `1px solid ${role === 'up' ? 'var(--safe-line)' : role === 'down' ? 'var(--danger-line)' : 'var(--line-2)'}`,
                       color: role === 'up' ? 'var(--safe)' : role === 'down' ? 'var(--danger)' : (isH ? 'var(--ink-4)' : 'var(--ink-2)') }}
                   >{s.short}{arrow}</button>
-                  <span style={{ width: 30, flex: 'none', textAlign: 'right', fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)' }}>{valueFor(s.key, s.baseKey, s.spKey)}</span>
-                  <input type="range" min={0} max={SP_MAX} value={sp[s.spKey as string]} onChange={(e) => setSpVal(s.spKey as string, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', cursor: 'pointer' }} />
-                  <input value={sp[s.spKey as string]} onChange={(e) => setSpVal(s.spKey as string, Number(e.target.value))} inputMode="numeric" style={{ width: 46, flex: 'none', padding: '4px 6px', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', borderRadius: 'var(--r-sm)', color: 'var(--ink-1)', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, textAlign: 'center', outline: 'none' }} />
+                  <span style={{ width: 30, flex: 'none', textAlign: 'right', fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700, color: 'var(--ink-1)' }}>{isH ? championsHP(base, sp[s.spKey]) : championsStat(base, sp[s.spKey], multiplier)}</span>
+                  <input type="range" min={0} max={SP_MAX} value={sp[s.spKey]} onChange={(e) => setSpVal(s.spKey, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', cursor: 'pointer' }} />
+                  <input value={sp[s.spKey]} onChange={(e) => setSpVal(s.spKey, Number(e.target.value))} inputMode="numeric" style={{ width: 46, flex: 'none', padding: '4px 6px', background: 'var(--surface-inset)', border: '1px solid var(--line-2)', borderRadius: 'var(--r-sm)', color: 'var(--ink-1)', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, textAlign: 'center', outline: 'none' }} />
                 </div>
               );
             })}

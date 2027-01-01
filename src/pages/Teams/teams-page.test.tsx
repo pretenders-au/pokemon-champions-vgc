@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ViewportMode } from '@/hooks/useViewportMode';
 import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
+import { parseShowdownTeam } from '@/features/pokemon/utils/showdown-parser';
 import { teamRepository, TEAMS_KEY, type TeamWithMembers } from '@/db/repositories/team.repo';
 
 // The real team store and hook run here; only the dex, the format and the viewport are stubbed.
@@ -20,7 +21,10 @@ vi.mock('@/features/scan/ArenaPlayerScanReview', () => ({
     <button onClick={() => onSave([{ selectedId: 6, nature: 'Hardy', moves: [] } as unknown as PokemonConfig])}>save scan</button>
   ),
 }));
-vi.mock('@/features/scan/ScanTeamModal', () => ({ default: () => null }));
+vi.mock('@/features/scan/ScanTeamModal', () => ({
+  default: ({ isOpen, host }: { isOpen: boolean; host: { onImport: (sets: unknown[]) => void } }) =>
+    isOpen ? <button onClick={() => host.onImport(parseShowdownTeam('Garchomp\n\nCharizrd\n\nMissingno'))}>import scan</button> : null,
+}));
 
 import TeamsPage from './index';
 
@@ -204,4 +208,69 @@ describe('Teams page on a phone', () => {
     expect(screen.getAllByText('Sun')).toHaveLength(2); // in the list and as the open team
     expect((await saved()).map(([name]) => name).sort()).toEqual(['Scanned', 'Sun']);
   });
+});
+
+describe('Teams page on a computer', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    viewport.mode = 'desktop';
+  });
+  const Where = () => <output>{useLocation().pathname}</output>;
+  const open = async (path: string) => {
+    render(<MemoryRouter initialEntries={[path]}><TeamsPage /><Where /></MemoryRouter>);
+    await settled(() => {});
+  };
+  const where = () => screen.getByRole('status').textContent;
+  const onlyId = async () => (await teamRepository.getAllTeams())[0].id;
+
+  it.each([['', "Garchomp's Team"], [' Sun ', 'Sun']])('creates a pasted team named %j and opens it', async (typed, name) => {
+    await open('/teams/new');
+    fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: typed } });
+    fireEvent.change(screen.getByPlaceholderText(/paste a Pokémon Showdown team export/), { target: { value: 'Garchomp\nJolly Nature' } });
+    await settled(() => { fireEvent.click(screen.getByText('Create team')); });
+    expect(await saved()).toEqual([[name, [445]]]);
+    expect(where()).toBe(`/teams/${await onlyId()}`);
+  });
+
+  it('creates a scanned team and opens it', async () => {
+    await open('/teams/new');
+    fireEvent.click(screen.getByText('Scan'));
+    const saveScan = await screen.findByText('save scan');
+    await settled(() => { fireEvent.click(saveScan); });
+    expect(await saved()).toEqual([["Charizard's Team", [6]]]);
+    expect(where()).toBe(`/teams/${await onlyId()}`);
+  });
+
+  it('makes a team of what the scan window read, says what it did not read and what it corrected', async () => {
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open('/teams');
+    fireEvent.click(screen.getByText('Scan team'));
+    const importScan = await screen.findByText('import scan');
+    await settled(() => { fireEvent.click(importScan); });
+    expect(alert.mock.calls).toEqual([['The following terms could not be recognized:\nPokémon: Missingno']]);
+    expect(await saved()).toEqual([["Garchomp's Team", [445, 6]]]);
+    expect(where()).toBe(`/teams/${await onlyId()}`);
+    expect(screen.getByText(/Auto-corrected:/).textContent).toContain('Pokémon: Charizrd ➔ Charizard');
+  });
+});
+
+it.each(['desktop', 'arena', 'arena-landscape'] as const)('exports a team as text and closes again (%s)', async (mode) => {
+  localStorage.clear();
+  viewport.mode = mode;
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  await teamRepository.createTeam('Rain', [mon(445, 'Life Orb'), mon(6)]);
+  render(app());
+  fireEvent.click(await screen.findByRole('button', { name: /^Export/ }));
+  expect(screen.getByText('Export Rain')).toBeTruthy();
+  const text = 'Garchomp @ Life Orb\nHardy Nature\n\nCharizard\nHardy Nature';
+  expect(document.querySelector('textarea')!.value).toBe(text);
+  await settled(() => { fireEvent.click(screen.getByText('Copy to Clipboard')); });
+  expect(writeText).toHaveBeenCalledWith(text);
+  expect(screen.getByText('Copied!')).toBeTruthy();
+  fireEvent.click(screen.getByText('Close'));
+  expect(screen.queryByText('Export Rain')).toBeNull();
+  vi.unstubAllGlobals();
 });

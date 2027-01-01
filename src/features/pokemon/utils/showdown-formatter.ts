@@ -1,5 +1,6 @@
 import { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import { bareNature, getFormattedNature } from '@/features/pokemon/utils/pokemon-natures';
+import { STATS } from '@/features/pokemon/utils/stats';
 
 export const formatShowdownSet = (config: PokemonConfig, speciesName: string): string => {
   const lines: string[] = [];
@@ -17,15 +18,7 @@ export const formatShowdownSet = (config: PokemonConfig, speciesName: string): s
   }
 
   // EVs
-  const evs = [
-    config.spHp > 0 ? `${config.spHp} HP` : null,
-    config.spAtk > 0 ? `${config.spAtk} Atk` : null,
-    config.spDef > 0 ? `${config.spDef} Def` : null,
-    config.spSpa > 0 ? `${config.spSpa} SpA` : null,
-    config.spSpd > 0 ? `${config.spSpd} SpD` : null,
-    config.spSpe > 0 ? `${config.spSpe} Spe` : null,
-  ].filter(Boolean);
-
+  const evs = STATS.filter((s) => config[s.spKey] > 0).map((s) => `${config[s.spKey]} ${s.label}`);
   if (evs.length > 0) {
     lines.push(`EVs: ${evs.join(' / ')}`);
   }

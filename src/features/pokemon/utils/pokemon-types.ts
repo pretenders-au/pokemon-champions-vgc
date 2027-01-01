@@ -44,8 +44,6 @@ export const TYPE_COLORS: Record<string, string> = {
   water: '#3a9de2',
 };
 
-export type PokemonType = keyof typeof TYPE_COLORS;
-
 export const getTypeName = (type: string): string => {
   return type.charAt(0).toUpperCase() + type.slice(1);
 };

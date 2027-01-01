@@ -1,3 +1,5 @@
+import { STATS } from '@/features/pokemon/utils/stats';
+
 export const NATURES = [
   "Hardy",
   "Lonely (+ATK, -DEF)",
@@ -25,29 +27,6 @@ export const NATURES = [
   "Naive (+SPE, -SPD)",
   "Serious"
 ];
-
-const NATURE_STATS_MAP: Record<string, { boosted: string; hindered: string }> = {
-  Lonely: { boosted: "ATK", hindered: "DEF" },
-  Adamant: { boosted: "ATK", hindered: "SPA" },
-  Naughty: { boosted: "ATK", hindered: "SPD" },
-  Brave: { boosted: "ATK", hindered: "SPE" },
-  Bold: { boosted: "DEF", hindered: "ATK" },
-  Impish: { boosted: "DEF", hindered: "SPA" },
-  Lax: { boosted: "DEF", hindered: "SPD" },
-  Relaxed: { boosted: "DEF", hindered: "SPE" },
-  Modest: { boosted: "SPA", hindered: "ATK" },
-  Mild: { boosted: "SPA", hindered: "DEF" },
-  Rash: { boosted: "SPA", hindered: "SPD" },
-  Quiet: { boosted: "SPA", hindered: "SPE" },
-  Calm: { boosted: "SPD", hindered: "ATK" },
-  Gentle: { boosted: "SPD", hindered: "DEF" },
-  Careful: { boosted: "SPD", hindered: "SPA" },
-  Sassy: { boosted: "SPD", hindered: "SPE" },
-  Timid: { boosted: "SPE", hindered: "ATK" },
-  Hasty: { boosted: "SPE", hindered: "DEF" },
-  Jolly: { boosted: "SPE", hindered: "SPA" },
-  Naive: { boosted: "SPE", hindered: "SPD" },
-};
 
 /** The games' Chinese names, in Traditional and Simplified characters. */
 const CHINESE_NAMES = new Map(Object.entries({
@@ -81,9 +60,16 @@ const CHINESE_NAMES = new Map(Object.entries({
 /** The neutral nature. Five names are neutral; this is the one we produce. */
 export const NEUTRAL_NATURE = 'Hardy';
 
-const BY_BARE_NAME = new Map(
-  Object.entries(NATURE_STATS_MAP).map(([name, stats]) => [name.toLowerCase(), stats])
-);
+interface NaturePair {
+  boostedStat: string | null;
+  hinderedStat: string | null;
+}
+
+/** The pair each nature names, read off its display form: "Adamant (+ATK, -SPA)". */
+const PAIRS = new Map(NATURES.map((nature): [string, NaturePair] => {
+  const [name, boostedStat = null, hinderedStat = null] = nature.toLowerCase().match(/\w+/g)!;
+  return [name, { boostedStat, hinderedStat }];
+}));
 
 /**
  * The bare name, as @smogon/calc and Showdown spell it — `NATURES` carries a decorated
@@ -105,33 +91,16 @@ const dumpStatFor = (stat: string): string => (stat === 'atk' ? 'spa' : 'atk');
  * an unknown name, or one of the five neutral natures — is 1.0 across the board.
  */
 export const natureMultiplier = (nature: string, stat: string): number => {
-  const entry = BY_BARE_NAME.get(bareNature(nature).toLowerCase());
-  if (!entry) return 1.0;
-  const s = stat.toUpperCase();
-  return entry.boosted === s ? 1.1 : entry.hindered === s ? 0.9 : 1.0;
+  const { boostedStat, hinderedStat } = getNatureStats(nature);
+  const s = stat.toLowerCase();
+  return boostedStat === s ? 1.1 : hinderedStat === s ? 0.9 : 1.0;
 };
 
-export const getNatureStats = (nature: string): { boostedStat: string | null; hinderedStat: string | null } => {
-  const entry = BY_BARE_NAME.get(bareNature(nature).toLowerCase());
-  return entry
-    ? { boostedStat: entry.boosted.toLowerCase(), hinderedStat: entry.hindered.toLowerCase() }
-    : { boostedStat: null, hinderedStat: null };
-};
+export const getNatureStats = (nature: string): NaturePair =>
+  PAIRS.get(bareNature(nature).toLowerCase()) ?? { boostedStat: null, hinderedStat: null };
 
-export const getNatureFromStats = (boostedStat: string | null, hinderedStat: string | null): string => {
-  if (!boostedStat || !hinderedStat || boostedStat === hinderedStat) return NEUTRAL_NATURE;
-  
-  const b = boostedStat.toUpperCase();
-  const h = hinderedStat.toUpperCase();
-
-  for (const [nature, stats] of Object.entries(NATURE_STATS_MAP)) {
-    if (stats.boosted === b && stats.hindered === h) {
-      return NATURES.find(n => n.toLowerCase().startsWith(nature.toLowerCase())) || nature;
-    }
-  }
-  
-  return NEUTRAL_NATURE;
-};
+export const getNatureFromStats = (boostedStat: string | null, hinderedStat: string | null): string =>
+  NATURES.find((n) => n.endsWith(`(+${boostedStat?.toUpperCase()}, -${hinderedStat?.toUpperCase()})`)) ?? NEUTRAL_NATURE;
 
 /**
  * Nature naming the result of putting `stat` at a wheel position: 0 = hinder, 1 = neutral,
@@ -166,17 +135,15 @@ export const toggleNature = (nature: string, stat: string, mod: '+' | '-'): stri
   return hinder === stat ? NEUTRAL_NATURE : natureForStatWheel(nature, stat, 0);
 };
 
-/** Single-letter stat labels used across the Arena cards (H/A/B/C/D/S). */
-export const STAT_SHORT: Record<string, string> = { hp: 'H', atk: 'A', def: 'B', spa: 'C', spd: 'D', spe: 'S' };
-
 /**
  * Compact arrow form for a card, e.g. "↑C ↓A". Neutral natures have no pair to point at,
  * so they show their name instead.
  */
 export const natureArrows = (nature: string): string => {
-  const { boostedStat: up, hinderedStat: down } = getNatureStats(nature);
-  if (!up || !down) return getFormattedNature(nature);
-  return `↑${STAT_SHORT[up] ?? up} ↓${STAT_SHORT[down] ?? down}`;
+  const { boostedStat, hinderedStat } = getNatureStats(nature);
+  const up = STATS.find((s) => s.key === boostedStat);
+  const down = STATS.find((s) => s.key === hinderedStat);
+  return up && down ? `↑${up.short} ↓${down.short}` : getFormattedNature(nature);
 };
 
 /** The `NATURES` entry for an English or Chinese name, or null when it isn't a nature. */

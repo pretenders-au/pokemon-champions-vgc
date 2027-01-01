@@ -3,7 +3,7 @@ import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelec
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 import type { PokemonConfig } from '@/features/pokemon/hooks/usePokemonEditor';
 import { matchSpecies, matchAbility, matchItem, matchMove, type MatchResult } from '@/features/pokemon/utils/showdown-matcher';
-import { bareNature, findNature, getFormattedNature } from '@/features/pokemon/utils/pokemon-natures';
+import { bareNature, findNature, getFormattedNature, NEUTRAL_NATURE } from '@/features/pokemon/utils/pokemon-natures';
 
 /**
  * Set resolution — match a parsed Showdown set against the dex.
@@ -183,9 +183,8 @@ export async function resolveSet(set: ParsedShowdownSet, dex: Dex): Promise<Reso
   return resolveMatched(set, speciesMatch, dex.moveList, abilityRows);
 }
 
-/** Assemble a Pokémon config from a set and its resolution. */
-export function toConfig(set: ParsedShowdownSet, resolved: Resolved): PokemonConfig {
-  const { pokemon: p } = resolved;
+/** A Pokémon as it is when just added: no SP, no moves, its first ability. */
+export function newConfig(p: PokemonBaseStats, abilities: string[]): PokemonConfig {
   return {
     selectedId: p.id,
     type1: p.type1,
@@ -196,6 +195,22 @@ export function toConfig(set: ParsedShowdownSet, resolved: Resolved): PokemonCon
     baseSpa: p.baseSpAtk,
     baseSpd: p.baseSpDef,
     baseSpe: p.baseSpeed,
+    spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
+    nature: NEUTRAL_NATURE,
+    moves: [null, null, null, null],
+    activeMoveIndex: 0,
+    abilities,
+    activeAbility: abilities[0] ?? null,
+    item: null,
+    hpPercent: 100,
+    isTypeOverridden: false,
+  };
+}
+
+/** Assemble a Pokémon config from a set and its resolution. */
+export function toConfig(set: ParsedShowdownSet, resolved: Resolved): PokemonConfig {
+  return {
+    ...newConfig(resolved.pokemon, resolved.abilityNames),
     spHp: set.evs.hp,
     spAtk: set.evs.atk,
     spDef: set.evs.def,
@@ -204,12 +219,8 @@ export function toConfig(set: ParsedShowdownSet, resolved: Resolved): PokemonCon
     spSpe: set.evs.spe,
     nature: getFormattedNature(set.nature),
     moves: resolved.movesData,
-    activeMoveIndex: 0,
-    abilities: resolved.abilityNames,
     activeAbility: resolved.activeAbility,
     item: resolved.item,
-    hpPercent: 100,
-    isTypeOverridden: false,
   };
 }
 
