@@ -31,7 +31,7 @@ describe('Critical Hit Mechanics', () => {
     const moveNoCrit = mapToSmogonMove('Earthquake', false);
     const moveWithCrit = mapToSmogonMove('Earthquake', true);
     
-    const field = mapToSmogonField('None', false, false, false, false, 'None', false, {}, {});
+    const field = mapToSmogonField('None', false, false, false, 'None', false, {}, {});
 
     const resultNoCrit = calculateSmogonDamage(attacker, defender, moveNoCrit, field);
     const resultWithCrit = calculateSmogonDamage(attacker, defender, moveWithCrit, field);

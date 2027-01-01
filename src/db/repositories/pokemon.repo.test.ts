@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
+import { Generations, toID } from '@smogon/calc';
 
 const sqlite = new Database('vgc_pokemon.db', { readonly: true });
 const column = (sql: string, ...args: unknown[]) => sqlite.prepare(sql).pluck().all(...args);
@@ -34,6 +35,20 @@ describe('the dex', () => {
       expect(tiers.map((p) => p.id)).toEqual(column(`SELECT p.id ${legal} p.base_speed DESC, fp.rowid`, name));
     }
     expect(await pokemonRepository.getPokemonListByFormat('No such format')).toEqual([]);
+  });
+
+  it('gives weights in kilograms', async () => {
+    const { pokemonRepository } = await load();
+    const weights = await Promise.all([6, 445, 987, 925].map(async (id) => (await pokemonRepository.getPokemonById(id))!.weightKg));
+    expect(weights).toEqual([90.5, 95, 4, 2.8]); // 925 is Maushold's Family of Four, heavier than that of Three
+  });
+
+  it('offers every move a Pokémon learns, and none the damage engine does not know', async () => {
+    const { getDb } = await load();
+    const { moves } = await getDb();
+    expect(moves.filter((m) => !Generations.get(9).moves.get(toID(m.nameEn)))).toEqual([]);
+    const offered = new Set(moves.map((m) => m.id));
+    expect(column('SELECT DISTINCT move_id FROM pokemon_moves').filter((id) => !offered.has(id as number))).toEqual([]);
   });
 
   it('gives abilities by slot, and nothing for an unknown Pokémon', async () => {

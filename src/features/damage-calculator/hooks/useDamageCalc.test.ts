@@ -63,6 +63,17 @@ describe('useDamageCalc — doubles rules', () => {
     expect(damage(hatterene, 'Expanding Force', garchomp)).toEqual(damage(hatterene, 'Expanding Force', garchomp, oneTarget));
   });
 
+  it('Expanding Force at the last opponent loses a third to the screens that stop it, and nothing to Reflect', () => {
+    const at = (...actions: CalcAction[]) => damage(hatterene, 'Expanding Force', garchomp, psychicTerrain, oneTarget, ...actions);
+    const [min, max] = at();
+    expect(at(behind('isReflect'))).toEqual([min, max]);
+    for (const screen of ['isLightScreen', 'isAuroraVeil'] as const) {
+      const [screenMin, screenMax] = at(behind(screen));
+      expect(screenMin / min).toBeCloseTo(2 / 3, 1);
+      expect(screenMax / max).toBeCloseTo(2 / 3, 1);
+    }
+  });
+
   it('Dragon Darts hits each of two opponents once, and the last one twice', () => {
     const [min, max] = damage(dragapult, 'Dragon Darts', kingambit);
     const last = damage(dragapult, 'Dragon Darts', kingambit, oneTarget);
@@ -78,6 +89,24 @@ describe('useDamageCalc', () => {
     expect(result.current.p1Results[0]).toBeNull();
     rerender({ list: pokemonList });
     expect(result.current.p1Results[0]?.moveName).toBe('Earthquake');
+  });
+
+  it('Grass Knot goes by what the defender weighs, also with its types changed or under a name the engine lacks', () => {
+    const at = (weightKg: number, nameEn: string, ...actions: CalcAction[]) => {
+      const defender = { ...garchomp, id: 9000, nameEn, weightKg };
+      const { result } = renderHook(() => useDamageCalc(matchup(hatterene, 'Grass Knot', defender, ...actions), [...pokemonList, defender]));
+      return result.current.p1Results[0]!.maxDamage;
+    };
+    const retyped: CalcAction = { type: 'TOGGLE_TYPE_OVERRIDE', payload: { side: 'p2' } };
+    for (const [name, ...actions] of [['Garchomp'], ['Garchomp', retyped], ['Mega Garchomp Z']] as [string, ...CalcAction[]][]) {
+      expect(at(200, name, ...actions) / at(9.9, name, ...actions)).toBeCloseTo(6, 0); // 120 BP against 20 BP
+    }
+  });
+
+  it('a move the engine does not know gets no numbers, and the other moves keep theirs', () => {
+    const shadowRush: CalcAction = { type: 'SELECT_MOVE_FOR_SLOT', payload: { side: 'p1', index: 1, move: move('Shadow Rush') } };
+    const { result } = renderHook(() => useDamageCalc(matchup(garchomp, 'Earthquake', kingambit, shadowRush), pokemonList));
+    expect(result.current.p1Results.map((r) => r?.moveName ?? null)).toEqual(['Earthquake', null, null, null]);
   });
 
   it('Supreme Overlord counts the fainted', () => {

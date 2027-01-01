@@ -47,7 +47,7 @@ describe('damage responds to SP investment (clone-safe: proves override reaches 
   it('more attacker SP yields more damage', () => {
     const defender = mapToSmogonPokemon(stateFor({}), 'Tyranitar', 'rock', 'dark')
     const move = mapToSmogonMove('Earthquake', false)
-    const field = mapToSmogonField('None', false, false, false, false, 'None', false, {}, {})
+    const field = mapToSmogonField('None', false, false, false, 'None', false, {}, {})
 
     const lowAtk = mapToSmogonPokemon(stateFor({ spAtk: 0 }), 'Garchomp', 'dragon', 'ground')
     const highAtk = mapToSmogonPokemon(stateFor({ spAtk: 32 }), 'Garchomp', 'dragon', 'ground')

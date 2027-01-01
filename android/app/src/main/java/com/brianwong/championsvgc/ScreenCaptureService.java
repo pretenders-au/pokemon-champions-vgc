@@ -112,10 +112,14 @@ public class ScreenCaptureService extends Service {
                 int oldW = width, oldH = height;
                 readDisplaySize();
                 if (width == oldW && height == oldH) return;
-                if (imageReader != null) imageReader.close();
+                // Surface first: on the resize the system measures the surface it has to scale the screen
+                // to it. Were that still the old one, captures would be empty or cut off until the next
+                // rotation.
+                ImageReader old = imageReader;
                 imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
-                virtualDisplay.resize(width, height, densityDpi);
                 virtualDisplay.setSurface(imageReader.getSurface());
+                virtualDisplay.resize(width, height, densityDpi);
+                old.close();
             }
         };
         displayManager.registerDisplayListener(displayListener, new Handler(Looper.getMainLooper()));

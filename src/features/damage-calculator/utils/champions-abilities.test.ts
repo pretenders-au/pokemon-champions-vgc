@@ -25,7 +25,7 @@ const stateFor = (o: Record<string, unknown> = {}) => ({
   ...o,
 })
 
-const field = mapToSmogonField('None', false, false, false, false, 'None', false, {}, {})
+const field = mapToSmogonField('None', false, false, false, 'None', false, {}, {})
 
 const mon = (ability: string | null, name: string, type1: string, type2: string | null = null) =>
   mapToSmogonPokemon(stateFor({ activeAbility: ability }), name, type1, type2)
