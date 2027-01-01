@@ -263,7 +263,7 @@ function splitWideBoxes(mask: BinMask, boxes: TileBox[]): TileBox[] {
   return out;
 }
 
-function projectColumns(mask: BinMask): TileBox[] {
+export function projectColumns(mask: BinMask, minH = 5): TileBox[] {
   const colHas = new Array<boolean>(mask.w).fill(false);
   for (let x = 0; x < mask.w; x++) {
     for (let y = 0; y < mask.h; y++) {
@@ -292,7 +292,7 @@ function projectColumns(mask: BinMask): TileBox[] {
         }
       }
       const box = { x: start, y: y0, w: x - start, h: y1 - y0 + 1 };
-      if (box.h >= 5 && box.w >= 1) boxes.push(box);
+      if (box.h >= minH && box.w >= 1) boxes.push(box);
       start = -1;
     }
   }

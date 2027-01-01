@@ -1,5 +1,5 @@
 import type { RgbaImage, TileBox } from './types';
-import { rgbToHsv, connectedComponents, refineSpritePanelBox } from './segmentation';
+import { buildPixelMask, rgbToHsv, connectedComponents, refineSpritePanelBox } from './segmentation';
 import type { PanelRegions, PlayerFrameDetection, PlayerScreenKind, StatCellRegions } from './playerTypes';
 
 // CALIBRATE: purple panel body of the team-detail screens (both layouts)
@@ -156,10 +156,7 @@ function isValidGrid(ordered: TileBox[]): boolean {
 }
 
 export function detectPlayerPanels(img: RgbaImage): PlayerFrameDetection | null {
-  const mask = new Uint8Array(img.width * img.height);
-  for (let i = 0, px = 0; i < img.data.length; i += 4, px++) {
-    if (img.data[i + 3] > 0 && isPanelPurplePixel(img.data[i], img.data[i + 1], img.data[i + 2])) mask[px] = 1;
-  }
+  const mask = buildPixelMask(img, isPanelPurplePixel, true);
   const minArea = Math.max(2000, Math.round(img.width * img.height * 0.008)); // CALIBRATE
   let boxes = connectedComponents(mask, img.width, img.height, minArea)
     .filter(b => b.w / b.h > 2 && b.w / b.h < 6 && b.w >= img.width * 0.22);
