@@ -178,6 +178,24 @@ describe('showdown-matcher', () => {
     expect(res3!.isFuzzy).toBe(false);
   });
 
+  it('matches moves by Chinese name too, and says which name it took', () => {
+    expect(matchMove('急速折返', mockMoveList)).toEqual({ match: mockMoveList[1], originalQuery: '急速折返', resolvedName: '急速折返', isFuzzy: false });
+    expect(matchMove('蘑菇孢', mockMoveList)).toEqual({ match: mockMoveList[0], originalQuery: '蘑菇孢', resolvedName: '蘑菇孢子', isFuzzy: true });
+    expect(matchMove('Sporee', mockMoveList)).toEqual({ match: mockMoveList[0], originalQuery: 'Sporee', resolvedName: 'Spore', isFuzzy: true });
+    expect(matchMove('Protect', mockMoveList)).toBeNull();
+    expect(matchMove('守住', mockMoveList)).toBeNull();
+  });
+
+  it('takes the first of two names that are as close', () => {
+    expect(matchAbility('Abcdefgx', ['Abcdefgh', 'Abcdefgi'])!.match).toBe('Abcdefgh');
+  });
+
+  it('reads the English in an item that is part Chinese, and keeps the query as it was', () => {
+    expect(matchItem('生命宝珠 ')).toEqual({ match: 'Life Orb', originalQuery: '生命宝珠 ', resolvedName: 'Life Orb', isFuzzy: false });
+    expect(matchItem('道具 Life Orb')).toEqual({ match: 'Life Orb', originalQuery: '道具 Life Orb', resolvedName: 'Life Orb', isFuzzy: false });
+    expect(matchItem('道具 Life Or')).toEqual({ match: 'Life Orb', originalQuery: '道具 Life Or', resolvedName: 'Life Orb', isFuzzy: true });
+  });
+
   it('returns null for unrecognized items', () => {
     const res = matchItem('未知道具');
     expect(res).toBeNull();

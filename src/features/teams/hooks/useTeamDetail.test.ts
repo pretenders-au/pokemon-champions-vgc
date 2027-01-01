@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useTeamDetail } from './useTeamDetail';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { renderHook, act } from '@testing-library/react';
+import { pokemonRepository } from '@/db/repositories/pokemon.repo';
 
 // Mock react router params
 vi.mock('react-router-dom', () => ({
@@ -270,5 +271,29 @@ describe('useTeamDetail - handleImportSingleShowdown with fuzzy matches', () => 
 
     expect(dispatchEventSpy).toHaveBeenCalledWith(expect.any(CustomEvent));
     dispatchEventSpy.mockRestore();
+  });
+});
+
+describe('useTeamDetail - handleAddPokemonClick', () => {
+  const amoonguss = { id: 591, nameEn: 'Amoonguss', identifier: 'amoonguss', nameZh: null, type1: 'Grass', type2: 'Poison', baseHp: 114, baseAttack: 85, baseDefense: 70, baseSpAtk: 85, baseSpDef: 80, baseSpeed: 30 };
+
+  it('opens the editor on the Pokémon with nothing chosen yet, in the form teams are stored in', async () => {
+    const { result } = renderHook(() => useTeamDetail('123'));
+    await act(async () => { await result.current.handleAddPokemonClick(amoonguss); });
+    expect(JSON.stringify(result.current.currentConfig)).toBe(JSON.stringify({
+      selectedId: 591, type1: 'Grass', type2: 'Poison',
+      baseHp: 114, baseAtk: 85, baseDef: 70, baseSpa: 85, baseSpd: 80, baseSpe: 30,
+      spHp: 0, spAtk: 0, spDef: 0, spSpa: 0, spSpd: 0, spSpe: 0,
+      nature: 'Hardy', moves: [null, null, null, null], activeMoveIndex: 0, abilities: ['Regenerator', 'Chlorophyll'], activeAbility: 'Regenerator', item: null, hpPercent: 100, isTypeOverridden: false,
+    }));
+  });
+
+  it('adds it without abilities when those do not load', async () => {
+    vi.mocked(pokemonRepository.getPokemonAbilities).mockRejectedValueOnce(new Error('offline'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useTeamDetail('123'));
+    await act(async () => { await result.current.handleAddPokemonClick(amoonguss); });
+    expect(result.current.currentConfig).toMatchObject({ selectedId: 591, abilities: [], activeAbility: null });
+    log.mockRestore();
   });
 });

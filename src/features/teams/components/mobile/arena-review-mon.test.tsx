@@ -186,3 +186,86 @@ describe('ArenaReviewMon layout', () => {
     expect(body().style.flexDirection).toBe('row');
   });
 });
+
+describe('ArenaReviewMon — what it shows and saves', () => {
+  const moves = [{ id: 1, nameEn: 'Heat Wave', nameZh: '熱風', typeId: 10, damageClassId: 3 }, { id: 2, nameEn: 'Protect', nameZh: null, typeId: 1, damageClassId: 1 }] as MoveData[];
+  const open = (over: Partial<PokemonConfig> = {}) => {
+    const onSave = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <ArenaReviewMon portrait={false} member={{ ...member, configuration: { ...config, ...over } }} teamName="M-B"
+        pokemonList={pokemonList} moveList={moves} onBack={() => {}} onSave={onSave} />,
+    );
+    return (): PokemonConfig => { fireEvent.click(screen.getByRole('button', { name: 'Save to team' })); return onSave.mock.calls.at(-1)![0]; };
+  };
+  const stat = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}( .)?$`) });
+  const natureText = () => screen.getByText('Nature').nextElementSibling!.textContent;
+
+  it('saves an untouched Pokémon as it was, field by field and in the same order', () => {
+    expect(JSON.stringify(open()())).toBe(JSON.stringify(config));
+  });
+
+  it('names the nature, marks its stats and counts it in', () => {
+    open();
+    expect(natureText()).toBe('Modest (+SPA, -ATK)');
+    expect(['H', 'A', 'B', 'C', 'D', 'S'].map((s) => stat(s).textContent)).toEqual(['H', 'A ↓', 'B', 'C ↑', 'D', 'S']);
+    expect(['H', 'A', 'B', 'C', 'D', 'S'].map((s) => stat(s).nextElementSibling!.textContent)).toEqual(['185', '111', '108', '209', '135', '133']);
+    fireEvent.click(stat('H')); // HP has no nature
+    expect(natureText()).toBe('Modest (+SPA, -ATK)');
+    fireEvent.click(stat('C'));
+    expect(natureText()).toBe('Adamant (+ATK, -SPA)');
+    fireEvent.click(stat('C'));
+    expect(natureText()).toBe('Hardy');
+  });
+
+  it.each(['Serious', 'Docile', ''])('saves the neutral nature %j as Hardy', (nature) => {
+    const save = open({ nature });
+    expect(natureText()).toBe('Hardy');
+    expect(save().nature).toBe('Hardy');
+  });
+
+  it('writes the spread in EVs', () => {
+    open();
+    expect(screen.getByText('252 HP / 76 Def / 84 SpA / 100 Spe')).toBeTruthy();
+    for (const slider of screen.getAllByRole('slider')) fireEvent.change(slider, { target: { value: '0' } });
+    expect(screen.getByText('0 EVs')).toBeTruthy();
+  });
+
+  it('chooses and clears the item', () => {
+    const save = open();
+    fireEvent.click(screen.getByText('Clear'));
+    expect(screen.queryByText('Clear')).toBeNull();
+    expect(save().item).toBeNull();
+    fireEvent.focus(screen.getByPlaceholderText('Search Item...'));
+    fireEvent.click(screen.getByText('Life Orb'));
+    expect(screen.getAllByText('Clear')).toHaveLength(1); // the card's own: the search has none here
+    expect(save().item).toBe('Life Orb');
+  });
+
+  it('chooses the ability from a list that a click outside closes', () => {
+    const save = open({ abilities: ['Drought', 'Blaze'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Drought' }));
+    fireEvent.click(document.querySelector('[style*="position: fixed"]')!);
+    expect(screen.queryByText('Blaze')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Drought' }));
+    fireEvent.click(screen.getByText('Blaze'));
+    expect(screen.queryByText('Drought')).toBeNull();
+    expect(save().activeAbility).toBe('Blaze');
+  });
+
+  it('chooses a move by keyboard, and clears it with its text', () => {
+    const save = open();
+    const field = screen.getByPlaceholderText('Move 3') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 't' } });
+    expect(screen.getByText('Status')).toBeTruthy();
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('Protect');
+    expect(save().moves).toEqual([null, null, moves[1], null]);
+    fireEvent.change(field, { target: { value: 'heat' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field.value).toBe('Protect');
+    fireEvent.change(field, { target: { value: '' } });
+    expect(save().moves[2]).toBeNull();
+  });
+});
