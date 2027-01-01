@@ -8,17 +8,14 @@ import type { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelec
 import type { MoveData } from '@/components/molecules/MoveSearchSelect';
 
 /**
- * The calculator's `sideReducer` and the team editor's `pokemonReducer` both implement
- * every build edit — all 18 of pokemonReducer's cases also exist in sideReducer. Nothing
- * declares that they must agree, and they have drifted.
+ * The calculator's `sideReducer` hands the build edits to the team editor's `pokemonReducer`,
+ * all but `LOAD_CONFIG` and `SET_ABILITIES`, and adds to some of them what they change in
+ * the battle. Nothing else declares that the two must agree.
  *
  * This pins the invariant: given equivalent input, both must produce the same result on
  * the fields they share, i.e. the 24 in `PokemonConfig`. Battle-instance fields
  * (`stages`, `movesHits`, the screen flags, ...) exist only on `SideState` and are out of
  * scope by construction — that is the one legitimate difference between them.
- *
- * If the shared cases are ever extracted into a single build reducer, this stays green
- * for free; if that extraction changes behaviour, it goes red.
  *
  * One case is exempt from the table. `LOAD_CONFIG` takes genuinely different payloads —
  * the editor takes a whole PokemonConfig, the calculator takes config + pokemon +
