@@ -116,7 +116,8 @@ export const mapToSmogonPokemon = (
   stateSide: any, 
   pokemonName: string,
   baseType1: string,
-  baseType2?: string | null
+  baseType2?: string | null,
+  weightKg?: number
 ): Pokemon => {
   const gen = Generations.get(9);
   
@@ -148,7 +149,7 @@ export const mapToSmogonPokemon = (
     alliesFainted: stateSide.faintedCount,
     overrides: {
       types: types as any,
-      weightkg: 100,
+      weightkg: weightKg,
       baseStats: {
         hp: stateSide.baseHp + (stateSide.spHp || 0),
         atk: stateSide.baseAtk + (stateSide.spAtk || 0),
@@ -228,6 +229,9 @@ export const isSpreadMove = (moveName: string, terrain: string): boolean => {
   const target = Generations.get(9).moves.get(toID(moveName))?.target;
   return target === 'allAdjacent' || target === 'allAdjacentFoes';
 };
+
+/** Whether the engine has the move. A saved build may hold one that it lacks, and the engine throws on those. */
+export const isCalculable = (moveName: string): boolean => !!Generations.get(9).moves.get(toID(moveName));
 
 export const mapToSmogonMove = (
   moveName: string,

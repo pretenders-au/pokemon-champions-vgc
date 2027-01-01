@@ -80,6 +80,24 @@ describe('useDamageCalc', () => {
     expect(result.current.p1Results[0]?.moveName).toBe('Earthquake');
   });
 
+  it('Grass Knot goes by what the defender weighs, also with its types changed or under a name the engine lacks', () => {
+    const at = (weightKg: number, nameEn: string, ...actions: CalcAction[]) => {
+      const defender = { ...garchomp, id: 9000, nameEn, weightKg };
+      const { result } = renderHook(() => useDamageCalc(matchup(hatterene, 'Grass Knot', defender, ...actions), [...pokemonList, defender]));
+      return result.current.p1Results[0]!.maxDamage;
+    };
+    const retyped: CalcAction = { type: 'TOGGLE_TYPE_OVERRIDE', payload: { side: 'p2' } };
+    for (const [name, ...actions] of [['Garchomp'], ['Garchomp', retyped], ['Mega Garchomp Z']] as [string, ...CalcAction[]][]) {
+      expect(at(200, name, ...actions) / at(9.9, name, ...actions)).toBeCloseTo(6, 0); // 120 BP against 20 BP
+    }
+  });
+
+  it('a move the engine does not know gets no numbers, and the other moves keep theirs', () => {
+    const shadowRush: CalcAction = { type: 'SELECT_MOVE_FOR_SLOT', payload: { side: 'p1', index: 1, move: move('Shadow Rush') } };
+    const { result } = renderHook(() => useDamageCalc(matchup(garchomp, 'Earthquake', kingambit, shadowRush), pokemonList));
+    expect(result.current.p1Results.map((r) => r?.moveName ?? null)).toEqual(['Earthquake', null, null, null]);
+  });
+
   it('Supreme Overlord counts the fainted', () => {
     const overlord: CalcAction = { type: 'SET_ACTIVE_ABILITY', payload: { side: 'p1', ability: 'Supreme Overlord' } };
     const [min, max] = damage(kingambit, 'Kowtow Cleave', garchomp, overlord);

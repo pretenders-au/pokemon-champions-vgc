@@ -15,6 +15,7 @@ export interface PokemonBaseStats {
   baseSpAtk: number;
   baseSpDef: number;
   baseSpeed: number;
+  weightKg: number;
 }
 
 interface PokemonSearchSelectProps {

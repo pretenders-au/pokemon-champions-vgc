@@ -3,14 +3,14 @@ import type { Pokemon } from '@smogon/calc';
 import { SideState, CalcState } from '@/features/damage-calculator/hooks/useCalculatorState';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import { TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
-import { calculateSmogonDamage, mapToSmogonPokemon, mapToSmogonField, mapToSmogonMove, getMovePowerModifier, flattenDamage } from '@/features/damage-calculator/utils/damage-calc';
+import { calculateSmogonDamage, mapToSmogonPokemon, mapToSmogonField, mapToSmogonMove, getMovePowerModifier, flattenDamage, isCalculable } from '@/features/damage-calculator/utils/damage-calc';
 import { AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
 import { DamageResult } from '@/components/organisms/ResultsPanel';
 
 /** One side as the damage engine has it. `base` is its row in the dex. */
 export const sidePokemon = (base: PokemonBaseStats, side: SideState) => {
   const name = base.id === AEGISLASH_ID && side.form ? `${base.nameEn} (${side.form})` : base.nameEn;
-  return mapToSmogonPokemon(side, name, base.type1, base.type2);
+  return mapToSmogonPokemon(side, name, base.type1, base.type2, base.weightKg);
 };
 
 export const battleField = (state: CalcState, attacker: SideState, defender: SideState) =>
@@ -46,7 +46,7 @@ export function useDamageCalc(state: CalcState, pokemonList: PokemonBaseStats[])
     const field = battleField(state, attacker, defender);
 
     return attacker.moves.map((moveData, moveIdx) => {
-      if (!moveData) return null;
+      if (!moveData || !isCalculable(moveData.nameEn)) return null;
 
       const result = calculateSmogonDamage(attackerPokemon, defenderPokemon, sideMove(attacker, moveIdx, state.isSpreadTarget), field);
       const range = damageRange(result, defenderPokemon);

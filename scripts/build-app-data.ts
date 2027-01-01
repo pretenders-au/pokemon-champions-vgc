@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { Generations, toID } from '@smogon/calc';
 
 export function buildAppData(): Record<string, string> {
   const db = new Database('vgc_pokemon.db', { readonly: true });
@@ -24,6 +25,9 @@ export function buildAppData(): Record<string, string> {
   };
   const ids = (sql: string, id: unknown) => db.prepare(sql).pluck().all(id);
 
+  // No Pokémon learns the moves the damage engine lacks: those of Let's Go and the Shadow moves.
+  const calculable = (move: string) => !!Generations.get(9).moves.get(toID(move));
+
   const formats = db.prepare('SELECT id, name FROM formats ORDER BY id').all() as { id: number; name: string }[];
   const dex = {
     formats: formats.map(({ id, name }) => ({
@@ -32,13 +36,13 @@ export function buildAppData(): Record<string, string> {
     })),
     pokemon: table(`SELECT id, identifier, name_en AS nameEn, name_zh AS nameZh, type1, type2,
       base_hp AS baseHp, base_attack AS baseAttack, base_defense AS baseDefense,
-      base_sp_atk AS baseSpAtk, base_sp_def AS baseSpDef, base_speed AS baseSpeed
+      base_sp_atk AS baseSpAtk, base_sp_def AS baseSpDef, base_speed AS baseSpeed, weight / 10.0 AS weightKg
       FROM pokemon ORDER BY id`),
     calculatedSpeeds: table(`SELECT pokemon_id AS pokemonId, max_plus AS maxPlus, max_neutral AS maxNeutral,
       uninvested, min_minus AS minMinus FROM calculated_speeds ORDER BY pokemon_id`),
     moves: table(`SELECT id, identifier, name_en AS nameEn, name_ja AS nameJa, name_zh AS nameZh,
       name_zh_hans AS nameZhHans, type_id AS typeId, damage_class_id AS damageClassId,
-      power, accuracy, pp, priority FROM moves ORDER BY id`),
+      power, accuracy, pp, priority FROM moves ORDER BY id`).filter(([, , nameEn], i) => i === 0 || calculable(nameEn)),
     abilities: table(`SELECT id, name_en AS nameEn, name_ja AS nameJa, name_zh AS nameZh,
       name_zh_hans AS nameZhHans FROM abilities ORDER BY id`),
     pokemonAbilities: table(`SELECT pokemon_id AS pokemonId, ability_id AS abilityId, slot
