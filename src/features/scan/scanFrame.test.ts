@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { scanFrame, ingestFrame } from './scanFrame';
+import { scanFrame } from './scanFrame';
 import type { RgbaImage, ReferenceEntry, ScanSide, SlotResult } from './types';
 import type { ScanMode } from './scanTargets';
 
@@ -110,15 +110,6 @@ describe('team preview classification', () => {
     const { slots } = await scanFrame(fakeImage, new Set([25]), deps);
     expect(deps.loadRefs).toHaveBeenCalledTimes(1);
     expect(slots.map(s => s.candidates[0].score)).toEqual(Array(6).fill(0.9));
-  });
-});
-
-describe('ingestFrame', () => {
-  it('decodes the frame blob then scans', async () => {
-    const frame = { blob: new Blob(['x']), sourceKind: 'file' as const, capturedAt: 0 };
-    const { mode, slots } = await ingestFrame(frame, new Set([25]), battleDeps());
-    expect(mode).toBe('battle');
-    expect(slots.length).toBe(2);
   });
 });
 

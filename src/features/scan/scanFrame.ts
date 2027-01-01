@@ -7,7 +7,6 @@ import { computeDescriptor } from './fingerprint';
 import { matchTile } from './match';
 import { loadClassifier, type Classifier } from './classifier';
 import type { Candidate, ReferenceEntry, RgbaImage, ScanSide, SlotResult, TileBox } from './types';
-import type { CapturedFrame } from './captureSource';
 
 export type ScanEngine = 'auto' | 'classifier' | 'descriptor';
 
@@ -110,13 +109,4 @@ export async function scanFrame(
   }
   console.log(`[scan] mode: ${mode}, engine: ${classifier ? 'classifier' : 'descriptor'} (${engine})`);
   return { mode, slots };
-}
-
-export async function ingestFrame(
-  frame: CapturedFrame,
-  legalIds: LegalIdsBySide,
-  deps: TeamScanDeps = DEFAULT_DEPS,
-): Promise<ScanFrameResult> {
-  const image = await deps.blobToRgbaImage(frame.blob);
-  return scanFrame(image, legalIds, deps, true);
 }
