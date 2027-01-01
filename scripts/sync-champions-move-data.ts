@@ -8,7 +8,7 @@
  * calc time, and champions-move-rebalance.test.ts asserts the dex agrees with it.
  *
  * Re-run after upgrading @smogon/calc:
- *   npx tsx scripts/sync-champions-move-data.ts && cp vgc_pokemon.db public/vgc_pokemon.db
+ *   npx tsx scripts/sync-champions-move-data.ts && npx tsx scripts/build-app-data.ts
  */
 import Database from 'better-sqlite3';
 import { Generations, toID } from '@smogon/calc';

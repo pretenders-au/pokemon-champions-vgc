@@ -90,10 +90,4 @@ describe('localized scan data', () => {
       expect(row?.name_zh, name).toBe(zh);
     }
   });
-  it('public copy is in sync', () => {
-    const pub = new Database('public/vgc_pokemon.db', { readonly: true });
-    const a = db.prepare('SELECT COUNT(*) AS c FROM items').get() as any;
-    const b = pub.prepare('SELECT COUNT(*) AS c FROM items').get() as any;
-    expect(a.c).toBe(b.c);
-  });
 });

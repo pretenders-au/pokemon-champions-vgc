@@ -20,7 +20,7 @@ surviving Mega Evolution, and Stalwart ignoring substitutes. The app models none
 three; docs/champions-new-abilities.md records that.
 
 Run:  python3 scripts/load_champions_patch_1_3_0.py
-Then: cp vgc_pokemon.db public/vgc_pokemon.db
+Then: npx tsx scripts/build-app-data.ts
 """
 import sqlite3
 

@@ -16,7 +16,9 @@ This project follows a hybrid of **Atomic Design** and **Domain-Driven Feature F
   - `organisms/`: Complex UI blocks (PokemonPanel, ResultsPanel).
   - `templates/`: Layout wrappers.
 - `src/hooks/`: Truly generic, global hooks (e.g., `useModalRegistry`).
-- `src/db/`: Database layer (Drizzle schema and repositories).
+- `src/db/`: Data layer (the repositories, and the loader of the files they read).
+  - `vgc_pokemon.db` in the root is the source of truth. The app never opens it: `scripts/build-app-data.ts` writes `public/dex.json` (loaded on every start) and `public/player-scan-vocab.json` (loaded by the first player-team scan) from it.
+  - After any change to `vgc_pokemon.db`, run `npx tsx scripts/build-app-data.ts` and commit both files. A test fails while they are stale.
 - `src/pages/`: Page entry points. Pages should be thin wrappers around feature templates/organisms.
 
 ### Standards

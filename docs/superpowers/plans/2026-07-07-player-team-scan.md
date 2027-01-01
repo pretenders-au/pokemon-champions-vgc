@@ -14,7 +14,7 @@
 
 - All recognition is local. No network calls at scan time.
 - Languages: `'en' | 'ja' | 'zh-Hant' | 'zh-Hans'`, auto-detected per scan (one language for both images).
-- After any change to `vgc_pokemon.db`, sync the app copy: `cp vgc_pokemon.db public/vgc_pokemon.db` (tests read the root file, the app fetches the `public/` copy).
+- After any change to `vgc_pokemon.db`, sync the app copy: `cp vgc_pokemon.db public/vgc_pokemon.db` (tests read the root file, the app fetches the `public/` copy). *Superseded 2027-01: there is no public copy any more; run `npx tsx scripts/build-app-data.ts` instead (see ARCHITECTURE.md).*
 - Golden screenshot directories are **gitignored**; every test touching them starts with `it.skipIf(!fs.existsSync('<dir>'))`. Ground-truth JSON files in `training/` are committed.
 - Vitest environment is `node` by default; DOM tests start with `// @vitest-environment jsdom` on line 1.
 - npm installs in this repo use `--legacy-peer-deps`. Fresh worktrees need `npm install --legacy-peer-deps` before anything runs.
