@@ -75,7 +75,7 @@ const ScanTeamModal: React.FC<ScanTeamModalProps> = ({ isOpen, onClose, pokemonL
     [fullLegalIds, maskIds, myMaskIds],
   );
   const byId = useMemo(() => new Map(pokemonList.map((p) => [p.id, p])), [pokemonList]);
-  const { status, slots, mode, error, scan, reset } = useTeamScan(legalIds);
+  const { status, slots, mode, error, scan, reset } = useTeamScan(legalIds, undefined, host.kind === 'import');
   // Dev hook so a blob can be fed through the real pipeline from the console
   // (same pattern as ArenaPlayerScanReview's __playerScanDebug).
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__scanTeamDebug = { scan };

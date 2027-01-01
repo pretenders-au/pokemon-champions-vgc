@@ -7,7 +7,7 @@ export type ScanStatus = 'idle' | 'scanning' | 'done' | 'error';
 export type { ScanEngine } from './scanFrame';
 export { DEFAULT_DEPS, type TeamScanDeps } from './scanFrame';
 
-export function useTeamScan(legalIds: LegalIdsBySide, deps: TeamScanDeps = DEFAULT_DEPS) {
+export function useTeamScan(legalIds: LegalIdsBySide, deps: TeamScanDeps = DEFAULT_DEPS, includePlayerPreview = false) {
   const [status, setStatus] = useState<ScanStatus>('idle');
   const [slots, setSlots] = useState<SlotResult[]>([]);
   const [mode, setMode] = useState<ScanMode | null>(null);
@@ -17,7 +17,7 @@ export function useTeamScan(legalIds: LegalIdsBySide, deps: TeamScanDeps = DEFAU
     setStatus('scanning'); setError(null);
     try {
       const image = await deps.blobToRgbaImage(blob);
-      const result = await scanFrame(image, legalIds, deps);
+      const result = await scanFrame(image, legalIds, deps, includePlayerPreview);
       setMode(result.mode);
       setSlots(result.slots);
       setStatus('done');
@@ -25,7 +25,7 @@ export function useTeamScan(legalIds: LegalIdsBySide, deps: TeamScanDeps = DEFAU
       console.error('[scan] failed', e);
       setError((e as Error).message); setStatus('error');
     }
-  }, [legalIds, deps]);
+  }, [legalIds, deps, includePlayerPreview]);
 
   const reset = useCallback(() => { setStatus('idle'); setSlots([]); setMode(null); setError(null); }, []);
 
