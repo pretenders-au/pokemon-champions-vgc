@@ -15,7 +15,7 @@ export const sidePokemon = (base: PokemonBaseStats, side: SideState) => {
 
 export const battleField = (state: CalcState, attacker: SideState, defender: SideState) =>
   mapToSmogonField(
-    state.weather, state.isSpreadTarget, state.isFairyAura, state.isDarkAura,
+    state.weather, state.isFairyAura, state.isDarkAura,
     state.isAuraBreak, state.terrain, state.isGravity, attacker, defender,
   );
 

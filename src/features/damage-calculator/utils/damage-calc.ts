@@ -180,7 +180,6 @@ export const mapToSmogonPokemon = (
 
 export const mapToSmogonField = (
   weather: string, 
-  isSpreadTarget: boolean,
   isFairyAura: boolean = false,
   isDarkAura: boolean = false,
   isAuraBreak: boolean = false,
@@ -189,14 +188,9 @@ export const mapToSmogonField = (
   attackerSide: any = {},
   defenderSide: any = {}
 ): Field => {
-  // Battles are always doubles, so a screen takes off a third, not half. 'Singles' is passed only to
-  // stop the engine making Expanding Force a spread move in Psychic Terrain when one target is left,
-  // which mapToSmogonMove cannot do. Behind a screen that one move therefore still reads 25% low.
-  const hasScreen = defenderSide.isReflect || defenderSide.isLightScreen || defenderSide.isAuroraVeil;
-
   return new Field({
     weather: weather === 'None' ? undefined : (weather === 'Sandstorm' ? 'Sand' : weather) as any,
-    gameType: isSpreadTarget || hasScreen ? 'Doubles' : 'Singles',
+    gameType: 'Doubles', // always: a screen takes off a third, not half
     isFairyAura,
     isDarkAura,
     isAuraBreak,
@@ -277,7 +271,13 @@ export const calculateSmogonDamage = (
   move: Move,
   field: Field
 ): Result => {
-  return calculate(Generations.get(9), attacker, defender, move, field);
+  const gen = Generations.get(9);
+  const result = calculate(gen, attacker, defender, move, field);
+  if (move.target !== 'normal' || result.move.target === 'normal' || !move.named('Expanding Force')) return result;
+  // In Psychic Terrain the engine makes Expanding Force a spread move, and 1.5x as strong, by its
+  // name, also when one target is left. Under another name it stays at the target we gave it.
+  const overrides: any = { ...move.overrides, name: 'Expanding Force (one target)', basePower: move.bp * 1.5 };
+  return calculate(gen, attacker, defender, new Move(gen, move.name, { isCrit: move.isCrit, overrides }), field);
 };
 
 /** Flatten @smogon/calc damage output (multi-hit = array of arrays summed) to [min..max]. */

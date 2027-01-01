@@ -63,6 +63,17 @@ describe('useDamageCalc — doubles rules', () => {
     expect(damage(hatterene, 'Expanding Force', garchomp)).toEqual(damage(hatterene, 'Expanding Force', garchomp, oneTarget));
   });
 
+  it('Expanding Force at the last opponent loses a third to the screens that stop it, and nothing to Reflect', () => {
+    const at = (...actions: CalcAction[]) => damage(hatterene, 'Expanding Force', garchomp, psychicTerrain, oneTarget, ...actions);
+    const [min, max] = at();
+    expect(at(behind('isReflect'))).toEqual([min, max]);
+    for (const screen of ['isLightScreen', 'isAuroraVeil'] as const) {
+      const [screenMin, screenMax] = at(behind(screen));
+      expect(screenMin / min).toBeCloseTo(2 / 3, 1);
+      expect(screenMax / max).toBeCloseTo(2 / 3, 1);
+    }
+  });
+
   it('Dragon Darts hits each of two opponents once, and the last one twice', () => {
     const [min, max] = damage(dragapult, 'Dragon Darts', kingambit);
     const last = damage(dragapult, 'Dragon Darts', kingambit, oneTarget);

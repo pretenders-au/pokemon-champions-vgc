@@ -163,7 +163,7 @@ describe('Champions Mega flows into the engine', () => {
       { ...stateFor(), baseHp: 100, baseAtk: 100, baseDef: 100, baseSpa: 100, baseSpd: 100, baseSpe: 100 },
       'TestDummy', 'normal', null)
     const move = mapToSmogonMove('Thunderbolt', false)
-    const field = mapToSmogonField('None', false, false, false, false, 'None', false, {}, {})
+    const field = mapToSmogonField('None', false, false, false, 'None', false, {}, {})
     const mega = mapToSmogonPokemon(stateFor({ baseSpa: 160 }), 'Mega Raichu Y', 'electric', null)
     const base = mapToSmogonPokemon(stateFor({ baseSpa: 90, baseAtk: 90, baseSpe: 110 }), 'Raichu', 'electric', null)
     const megaDmg = (calculateSmogonDamage(mega, defender, move, field).damage as number[])[0]
@@ -178,7 +178,7 @@ describe('Champions Mega flows into the engine', () => {
     expect(names).toHaveLength(6)
     const attacker = mapToSmogonPokemon(stateFor(), 'TestDummy', 'dark', null)
     const move = mapToSmogonMove('Knock Off', false)
-    const field = mapToSmogonField('None', false, false, false, false, 'None', false, {}, {})
+    const field = mapToSmogonField('None', false, false, false, 'None', false, {}, {})
     for (const [name, hp, def] of names) {
       const target = (item: string | null) => mapToSmogonPokemon(
         stateFor({ baseHp: hp, baseDef: def, item }), name as string, 'dragon', 'water')
