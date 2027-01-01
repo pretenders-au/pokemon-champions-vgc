@@ -275,6 +275,38 @@ export function pokemonReducer<T extends PokemonConfig>(state: T, action: Pokemo
   }
 }
 
+/** A build's moves as they are in the dex now: always four slots, empty where a move is missing or unknown. */
+export function buildMoves(names: (string | undefined)[], moveList: MoveData[]): (MoveData | null)[] {
+  return [0, 1, 2, 3].map((i) => moveList.find((m) => m.nameEn === names[i]) ?? null);
+}
+
+/** Loads one pasted set through `apply`, and says what had to be corrected. */
+export async function importShowdown(
+  set: ParsedShowdownSet,
+  pokemonList: PokemonBaseStats[],
+  moveList: MoveData[],
+  side: 'single' | 'p1' | 'p2',
+  apply: (payload: BuildData & { set: ParsedShowdownSet }) => void,
+) {
+  const result = await resolveSet(set, appDex(pokemonList, moveList));
+
+  // Loading one set aborts on the first failure, in the order set resolution
+  // reports them: species, ability, item, nature, then moves.
+  if (!result.ok || result.errors.length > 0) {
+    const { kind, value } = result.errors[0];
+    alert(`Could not find ${KIND_LABEL[kind]} matching "${value}"`);
+    return;
+  }
+  const { corrections } = result;
+  const { pokemon, abilityNames, activeAbility, item, movesData } = result.resolved;
+  apply({ pokemon, abilities: abilityNames, movesData, set: { ...set, species: pokemon.nameEn, ability: activeAbility, item } });
+
+  if (corrections.length > 0) {
+    window.dispatchEvent(new CustomEvent('showdown-imported', { detail: { side, corrections } }));
+  }
+  return corrections;
+}
+
 export const usePokemonEditor = (initialConfig?: PokemonConfig) => {
   const [state, dispatch] = useReducer(pokemonReducer, initialConfig || initialPokemonState);
 
@@ -302,43 +334,14 @@ export const usePokemonEditor = (initialConfig?: PokemonConfig) => {
       console.error('Failed to fetch abilities for preset:', e);
     }
 
-    const movesData = preset.moves.map(mName => moveList.find(m => m.nameEn === mName) || null);
-
-    while (movesData.length < 4) {
-      movesData.push(null);
-    }
-
     dispatch({
       type: 'APPLY_PRESET',
-      payload: {
-        pokemon: p,
-        abilities: abilityNames,
-        movesData: movesData.slice(0, 4),
-        preset
-      }
+      payload: { pokemon: p, abilities: abilityNames, movesData: buildMoves(preset.moves, moveList), preset },
     });
   }, []);
 
   const handleImportShowdown = useCallback(async (set: ParsedShowdownSet, pokemonList: PokemonBaseStats[], moveList: MoveData[]) => {
-    const result = await resolveSet(set, appDex(pokemonList, moveList));
-
-    // Aborts on the first failure, like every import of a single set.
-    if (!result.ok || result.errors.length > 0) {
-      const { kind, value } = result.errors[0];
-      alert(`Could not find ${KIND_LABEL[kind]} matching "${value}"`);
-      return;
-    }
-    const { corrections } = result;
-    const { pokemon, abilityNames, activeAbility, item, movesData } = result.resolved;
-
-    dispatch({
-      type: 'IMPORT_SHOWDOWN_SET',
-      payload: { pokemon, abilities: abilityNames, movesData, set: { ...set, ability: activeAbility, item } }
-    });
-
-    if (corrections.length > 0) {
-      window.dispatchEvent(new CustomEvent('showdown-imported', { detail: { side: 'single', corrections } }));
-    }
+    await importShowdown(set, pokemonList, moveList, 'single', (payload) => dispatch({ type: 'IMPORT_SHOWDOWN_SET', payload }));
   }, []);
 
   const loadConfig = useCallback((config: PokemonConfig) => {

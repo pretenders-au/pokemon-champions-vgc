@@ -87,25 +87,16 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
 
   const { p1MaxHp, p2MaxHp, p1Results, p2Results } = useDamageCalc(state, pokemonList, efficacyMap);
 
-  const handleLoadDefender = async (pokemonId: number, opts?: { hpPercent?: number | null }) => {
-    const p = pokemonList.find((p) => p.id === pokemonId);
-    if (!p) return;
-    await actions.handleSelectPokemon('p2', p);
-    if (opts?.hpPercent != null) dispatch({ type: 'SET_HP_PERCENT', payload: { side: 'p2', val: opts.hpPercent } });
-    const build = loadSavedBuild(p.nameEn);
-    if (build) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side: 'p2', build } });
-    dispatch({ type: 'SET_SCAN_LOADED', payload: { side: 'p2', val: true } });
+  const loadScanned = (side: 'p1' | 'p2') => async (pokemonId: number, opts?: { hpPercent?: number | null }) => {
+    const pokemon = pokemonById.get(pokemonId);
+    if (!pokemon) return;
+    await actions.handleSelectPokemon(side, pokemon);
+    if (opts?.hpPercent != null) dispatch({ type: 'SET_HP_PERCENT', payload: { side, val: opts.hpPercent } });
+    const build = loadSavedBuild(pokemon.nameEn);
+    if (build) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side, build } });
+    dispatch({ type: 'SET_SCAN_LOADED', payload: { side, val: true } });
   };
-
-  const handleLoadAttacker = async (pokemonId: number, opts?: { hpPercent?: number | null }) => {
-    const p = pokemonList.find((p) => p.id === pokemonId);
-    if (!p) return;
-    await actions.handleSelectPokemon('p1', p);
-    if (opts?.hpPercent != null) dispatch({ type: 'SET_HP_PERCENT', payload: { side: 'p1', val: opts.hpPercent } });
-    const build = loadSavedBuild(p.nameEn);
-    if (build) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side: 'p1', build } });
-    dispatch({ type: 'SET_SCAN_LOADED', payload: { side: 'p1', val: true } });
-  };
+  const handleLoadDefender = loadScanned('p2');
 
   // Confirming an opponent team starts a new battle.
   useEffect(() => { dispatch({ type: 'START_BATTLE', payload: battleId }); }, [battleId, dispatch]);
@@ -225,7 +216,7 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
         host={{
           kind: 'calc',
           onLoadDefender: handleLoadDefender,
-          onLoadAttacker: handleLoadAttacker,
+          onLoadAttacker: loadScanned('p1'),
           onSaveTeam: handleSaveOppTeam,
           onConfirmRoster: confirmRoster,
           battleRoster,
