@@ -273,6 +273,15 @@ describe('ArenaCalculatorLandscape', () => {
     expect(screen.getAllByText(koVerdictFromText('guaranteed OHKO').verdict).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('shows the six stats of each side, with its SP, nature and ranks', () => {
+    setup({ p2: { ...state.p2, spHp: 32, nature: 'Bold', stages: { ...state.p2.stages, def: 1 } } });
+    const stats = screen.getAllByText('H').map((h) => h.parentElement!.parentElement!.textContent);
+    expect(stats).toEqual(['H130C187A67D155B75S205', 'H195C120A126D95B156S162']);
+    cleanup();
+    setup({ p1: side({}) });
+    expect(screen.getAllByText('H').length).toBe(1); // nothing picked: no stats
+  });
+
   it('typing a defender HP percent dispatches SET_HP_PERCENT', () => {
     const dispatch = setup();
     fireEvent.change(screen.getByLabelText('Defender HP percent'), { target: { value: '40' } });
