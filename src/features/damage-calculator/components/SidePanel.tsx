@@ -2,15 +2,12 @@ import React from 'react';
 import Typography from '@/components/atoms/Typography';
 import { PokemonBaseStats } from '@/components/molecules/PokemonSearchSelect';
 import { MoveData } from '@/components/molecules/MoveSearchSelect';
-import { isMultiHitMove, getMultiHitLimits } from '@/features/damage-calculator/utils/damage-calc';
-import { PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
 import PokemonConfigForm from '@/components/organisms/PokemonConfigForm';
 import BuildPresets from '@/features/damage-calculator/components/BuildPresets';
 import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
 import { useSideEditor } from '@/features/damage-calculator/hooks/useSideEditor';
-import { calculateHP, remainingHP } from '@/features/damage-calculator/utils/damage-calc';
-import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
+import { calculateHP, getMultiHitLimits, remainingHP } from '@/features/damage-calculator/utils/damage-calc';
 
 interface SidePanelProps {
   side: 'p1' | 'p2';
@@ -29,6 +26,15 @@ const SIDE_CHROME = {
   p2: { title: 'Pokémon 2', color: 'bg-danger' },
 } as const;
 
+const SIDE_EFFECTS = [
+  { id: 'isReflect', label: 'Reflect' },
+  { id: 'isLightScreen', label: 'Light Screen' },
+  { id: 'isAuroraVeil', label: 'Aurora Veil' },
+  { id: 'isHelpingHand', label: 'Helping Hand' },
+  { id: 'isFriendGuard', label: 'Friend Guard' },
+  { id: 'isTailwind', label: 'Tailwind' },
+] as const;
+
 /**
  * One side of the calculator: the shared build form plus the battle-only controls
  * (current HP, side effects, per-move crit/hits, fainted teammates, spread presets).
@@ -43,57 +49,52 @@ const SidePanel: React.FC<SidePanelProps> = ({
   const editor = useSideEditor(side, dispatch, pokemonList, moveList);
   const { title, color: sideColor } = SIDE_CHROME[side];
 
-  const {
-    hpPercent, isReflect, isLightScreen, isAuroraVeil, isHelpingHand, isFriendGuard, isTailwind,
-    movesForceCrit, movesHits, stages, faintedCount,
-  } = stats;
+  const { hpPercent, movesForceCrit, movesHits, faintedCount } = stats;
 
   const onHpPercentChange = (val: number) => dispatch({ type: 'SET_HP_PERCENT', payload: { side, val } });
-  const onToggleSideEffect = (effect: 'isReflect' | 'isLightScreen' | 'isAuroraVeil' | 'isHelpingHand' | 'isFriendGuard' | 'isTailwind') =>
-    dispatch({ type: 'TOGGLE_SIDE_EFFECT', payload: { side, effect } });
-  const onToggleMoveCrit = (index: number) => dispatch({ type: 'TOGGLE_MOVE_CRIT', payload: { side, index } });
-  const onUpdateMoveHits = (index: number, val: number) => dispatch({ type: 'SET_MOVE_HITS', payload: { side, index, val } });
-  const onFaintedCountChange = (val: number) => dispatch({ type: 'SET_FAINTED_COUNT', payload: { side, val } });
 
   const maxHp = calculateHP(stats.baseHp, stats.spHp);
   const currentHp = remainingHP(maxHp, hpPercent);
 
-  const renderMoveActions = (move: MoveData | null, idx: number) => (
-    <>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleMoveCrit(idx);
-        }}
-        className={`
-          px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest transition-all border
-          ${movesForceCrit[idx]
-            ? 'bg-danger-soft text-danger border border-danger-line'
-            : 'bg-inset border-line-2 text-ink-4 hover:border-danger-line hover:text-danger'}
-        `}
-        title="Force Critical Hit"
-      >
-        Crit
-      </button>
+  const renderMoveActions = (move: MoveData | null, idx: number) => {
+    const hits = move && getMultiHitLimits(move.nameEn);
+    return (
+      <>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            dispatch({ type: 'TOGGLE_MOVE_CRIT', payload: { side, index: idx } });
+          }}
+          className={`
+            px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest transition-all border
+            ${movesForceCrit[idx]
+              ? 'bg-danger-soft text-danger border border-danger-line'
+              : 'bg-inset border-line-2 text-ink-4 hover:border-danger-line hover:text-danger'}
+          `}
+          title="Force Critical Hit"
+        >
+          Crit
+        </button>
 
-      {move && isMultiHitMove(move.nameEn) && (() => {
-        const { min, max } = getMultiHitLimits(move.nameEn);
-        return (
+        {hits && (
           <div className="flex items-center gap-1 bg-accent-soft px-1.5 py-0.5 rounded border border-accent-soft-line">
             <span className="text-[8px] font-black text-accent uppercase tracking-tighter">Hits</span>
             <input
               type="number"
-              min={min}
-              max={max}
-              value={Math.min(max, Math.max(min, movesHits[idx]))}
-              onChange={(e) => onUpdateMoveHits(idx, Math.min(max, Math.max(min, parseInt(e.target.value, 10) || min)))}
+              min={hits.min}
+              max={hits.max}
+              value={Math.min(hits.max, Math.max(hits.min, movesHits[idx]))}
+              onChange={(e) => {
+                const val = Math.min(hits.max, Math.max(hits.min, parseInt(e.target.value, 10) || hits.min));
+                dispatch({ type: 'SET_MOVE_HITS', payload: { side, index: idx, val } });
+              }}
               className="w-7 bg-transparent text-[10px] font-black text-accent text-center outline-none border-none"
             />
           </div>
-        );
-      })()}
-    </>
-  );
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -104,7 +105,7 @@ const SidePanel: React.FC<SidePanelProps> = ({
         pokemonList={pokemonList}
         moveList={moveList}
         actions={editor}
-        stages={stages}
+        stages={stats.stages}
         title={title}
         sideColor={sideColor}
         renderMoveActions={renderMoveActions}
@@ -157,23 +158,16 @@ const SidePanel: React.FC<SidePanelProps> = ({
       <div className="space-y-2 pt-2 border-t border-line">
         <Typography variant="label" className="text-ink-3 block mb-1 uppercase tracking-widest text-[10px] font-black">Support & Field Effects</Typography>
         <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-          {[
-            { id: 'isReflect', label: 'Reflect', value: isReflect },
-            { id: 'isLightScreen', label: 'Light Screen', value: isLightScreen },
-            { id: 'isAuroraVeil', label: 'Aurora Veil', value: isAuroraVeil },
-            { id: 'isHelpingHand', label: 'Helping Hand', value: isHelpingHand },
-            { id: 'isFriendGuard', label: 'Friend Guard', value: isFriendGuard },
-            { id: 'isTailwind', label: 'Tailwind', value: isTailwind },
-          ].map((effect) => (
-            <label key={effect.id} className="flex items-center gap-2 cursor-pointer group">
+          {SIDE_EFFECTS.map(({ id, label }) => (
+            <label key={id} className="flex items-center gap-2 cursor-pointer group">
               <input
                 type="checkbox"
-                checked={effect.value}
-                onChange={() => onToggleSideEffect(effect.id as any)}
+                checked={stats[id]}
+                onChange={() => dispatch({ type: 'TOGGLE_SIDE_EFFECT', payload: { side, effect: id } })}
                 className="w-3.5 h-3.5 rounded border-line-2 text-accent focus:ring-accent cursor-pointer"
               />
               <span className="text-[10px] font-bold text-ink-2 group-hover:text-ink-1 transition-colors uppercase tracking-tight">
-                {effect.label}
+                {label}
               </span>
             </label>
           ))}
@@ -186,7 +180,7 @@ const SidePanel: React.FC<SidePanelProps> = ({
               min="0"
               max="5"
               value={faintedCount}
-              onChange={(e) => onFaintedCountChange(parseInt(e.target.value, 10))}
+              onChange={(e) => dispatch({ type: 'SET_FAINTED_COUNT', payload: { side, val: parseInt(e.target.value, 10) } })}
               className="w-24 h-1.5 bg-inset rounded-lg appearance-none cursor-pointer accent-accent"
             />
             <span className="text-[10px] font-black text-accent w-4 text-center">{faintedCount}</span>

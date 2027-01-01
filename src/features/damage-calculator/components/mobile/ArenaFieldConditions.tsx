@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
-import type { CalcState, CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
+import { WEATHERS, TERRAINS, type CalcState, type CalcAction } from '@/features/damage-calculator/hooks/useCalculatorState';
 import { Card, ChipGroup, Chip, Toggle, Icon, Badge } from '@/design-system/arena';
 
-const WEATHER = ['None', 'Sun', 'Rain', 'Sandstorm', 'Snow'] as const;
-const TERRAIN = ['None', 'Electric', 'Grassy', 'Misty', 'Psychic'] as const;
-const AURAS: { label: string; key: 'isFairyAura' | 'isDarkAura' | 'isAuraBreak' }[] = [
+export const AURAS: { label: string; key: 'isFairyAura' | 'isDarkAura' | 'isAuraBreak' }[] = [
   { label: 'Fairy aura', key: 'isFairyAura' },
   { label: 'Dark aura', key: 'isDarkAura' },
   { label: 'Aura break', key: 'isAuraBreak' },
@@ -37,12 +35,12 @@ export function ArenaFieldConditions({ state, dispatch }: { state: CalcState; di
       {open && (
         <div style={{ padding: '0 0 var(--sp-4)', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <ChipGroup label="Weather">
-            {WEATHER.map((w) => (
+            {WEATHERS.map((w) => (
               <Chip key={w} tone="field" active={state.weather === w} onClick={() => dispatch({ type: 'SET_WEATHER', payload: w })}>{w}</Chip>
             ))}
           </ChipGroup>
           <ChipGroup label="Terrain">
-            {TERRAIN.map((t) => (
+            {TERRAINS.map((t) => (
               <Chip key={t} active={state.terrain === t} onClick={() => dispatch({ type: 'SET_TERRAIN', payload: t })}>{t}</Chip>
             ))}
           </ChipGroup>

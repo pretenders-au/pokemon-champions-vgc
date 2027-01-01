@@ -3,8 +3,10 @@ import type { CalcState, CalcAction, SideState } from '@/features/damage-calcula
 import type { Spread } from '@/features/damage-calculator/utils/common-spreads';
 import { COMMON_SPREADS } from '@/features/damage-calculator/utils/common-spreads';
 import { TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
+import { STATS } from '@/features/pokemon/utils/stats';
 import { AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
 import { Sheet, Toggle } from '@/design-system/arena';
+import { AURAS } from './ArenaFieldConditions';
 
 const SIDE_EFFECTS: { key: 'isReflect' | 'isLightScreen' | 'isAuroraVeil' | 'isHelpingHand' | 'isFriendGuard' | 'isTailwind'; label: string }[] = [
   { key: 'isReflect', label: 'Reflect' },
@@ -14,10 +16,7 @@ const SIDE_EFFECTS: { key: 'isReflect' | 'isLightScreen' | 'isAuroraVeil' | 'isH
   { key: 'isFriendGuard', label: 'Friend guard' },
   { key: 'isTailwind', label: 'Tailwind' },
 ];
-const STAGE_STATS: { key: string; label: string }[] = [
-  { key: 'atk', label: 'Atk' }, { key: 'def', label: 'Def' }, { key: 'spa', label: 'SpA' },
-  { key: 'spd', label: 'SpD' }, { key: 'spe', label: 'Spe' },
-];
+const STAGE_STATS = STATS.filter(({ key }) => key !== 'hp');
 /** What is set on a side in this sheet, to show beside the damage: it outlives the sheet, and the page. */
 export const sideEffectsOn = (s: SideState, attacking: boolean): string[] => [
   ...(s.hpPercent < 100 ? [`HP ${Math.round(s.hpPercent)}%`] : []),
@@ -128,15 +127,11 @@ export function ArenaAdvancedSheet({ open, onClose, side, state, dispatch, onApp
         </Section>
 
         <Section title="Field auras">
-          <Row label="Fairy aura">
-            <Toggle on={state.isFairyAura} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isFairyAura' })} />
-          </Row>
-          <Row label="Dark aura">
-            <Toggle on={state.isDarkAura} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isDarkAura' })} />
-          </Row>
-          <Row label="Aura break">
-            <Toggle on={state.isAuraBreak} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isAuraBreak' })} />
-          </Row>
+          {AURAS.map(({ key, label }) => (
+            <Row key={key} label={label}>
+              <Toggle on={state[key]} onChange={() => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: key })} />
+            </Row>
+          ))}
         </Section>
 
         <Section title="Moves — crit & hits">

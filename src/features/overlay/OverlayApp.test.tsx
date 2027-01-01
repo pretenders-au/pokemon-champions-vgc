@@ -268,4 +268,37 @@ describe('OverlayApp', () => {
     expect(await screen.findByText('Team saved')).toBeTruthy();
     errSpy.mockRestore();
   });
+
+  it('a tap beside the calculator closes it; a tap on it does not', async () => {
+    localStorage.setItem('scan.battleRoster', JSON.stringify([445, 823]));
+    const { container } = render(<OverlayApp />);
+    await act(async () => { (globalThis as any).__tap(); });
+    fireEvent.click(screen.getByText('Damage · floating over battle'));
+    expect(screen.getByTestId('calc')).toBeTruthy();
+    fireEvent.click(container.firstElementChild!);
+    expect(screen.queryByTestId('calc')).toBeNull();
+    expect(bridgeMock.setWindowState).toHaveBeenLastCalledWith('strip');
+  });
+
+  it('a tap beside the my-team scan, or ▾, minimizes it; once the team is saved a tap beside it closes it', async () => {
+    detectPlayerPanelsMock.mockReturnValue({ kind: 'moves', panels: [] });
+    const { container } = render(<OverlayApp />);
+    await act(async () => { (globalThis as any).__tap(); });
+    for (const minimize of [() => container.firstElementChild!, () => screen.getByRole('button', { name: 'Minimize' })]) {
+      bridgeMock.setWindowState.mockClear();
+      fireEvent.click(screen.getByText('Scan my team'));
+      expect(bridgeMock.setWindowState).not.toHaveBeenCalled();
+      fireEvent.click(minimize());
+      expect(bridgeMock.setWindowState).toHaveBeenLastCalledWith('hidden');
+      expect(screen.getByTestId('player-scan')).toBeTruthy();
+    }
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'save-stub' })); });
+    expect(screen.getByText('Scan my team')).toBeTruthy();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Done']); // no Peek or Minimize
+    fireEvent.click(screen.getByText('Team saved'));
+    expect(screen.getByText('Team saved')).toBeTruthy();
+    fireEvent.click(container.firstElementChild!);
+    expect(container.innerHTML).toBe('');
+  });
 });

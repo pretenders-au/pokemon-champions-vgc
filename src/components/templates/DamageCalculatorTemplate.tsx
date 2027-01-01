@@ -1,33 +1,43 @@
 import React from 'react';
 import Typography from '@/components/atoms/Typography';
+import { WEATHERS, TERRAINS, type CalcAction, type CalcState } from '@/features/damage-calculator/hooks/useCalculatorState';
+
 interface DamageCalculatorTemplateProps {
   attackerPanel: React.ReactNode;
   defenderPanel: React.ReactNode;
   resultsPanel: React.ReactNode;
-  activeWeather: 'None' | 'Sun' | 'Rain' | 'Sandstorm' | 'Snow';
-  onWeatherChange: (w: 'None' | 'Sun' | 'Rain' | 'Sandstorm' | 'Snow') => void;
-  isSpreadTarget: boolean;
-  onSpreadTargetChange: (isSpread: boolean) => void;
-  isFairyAura: boolean;
-  isDarkAura: boolean;
-  isAuraBreak: boolean;
-  onToggleFieldAura: (aura: 'isFairyAura' | 'isDarkAura' | 'isAuraBreak') => void;
-  activeTerrain: 'None' | 'Electric' | 'Grassy' | 'Misty' | 'Psychic';
-  onTerrainChange: (t: 'None' | 'Electric' | 'Grassy' | 'Misty' | 'Psychic') => void;
-  isGravity: boolean;
-  onToggleGravity: () => void;
+  state: CalcState;
+  dispatch: React.Dispatch<CalcAction>;
 }
 
-const DamageCalculatorTemplate: React.FC<DamageCalculatorTemplateProps> = ({
-  attackerPanel, defenderPanel, resultsPanel, activeWeather, onWeatherChange,
-  isSpreadTarget, onSpreadTargetChange,
-  isFairyAura, isDarkAura, isAuraBreak, onToggleFieldAura,
-  activeTerrain, onTerrainChange,
-  isGravity, onToggleGravity
-}) => {
-  const weatherOptions: ('None' | 'Sun' | 'Rain' | 'Sandstorm' | 'Snow')[] = ['None', 'Sun', 'Rain', 'Sandstorm', 'Snow'];
-  const terrainOptions: ('None' | 'Electric' | 'Grassy' | 'Misty' | 'Psychic')[] = ['None', 'Electric', 'Grassy', 'Misty', 'Psychic'];
+const TONES = {
+  field: 'bg-field-soft text-field border border-field-line',
+  accent: 'bg-accent-soft text-accent border border-accent-soft-line',
+};
 
+/** One field condition: its name and a button per choice. */
+const OptionGroup: React.FC<{
+  label: string;
+  options: { label: string; on: boolean; onClick: () => void }[];
+  tone?: keyof typeof TONES;
+}> = ({ label, options, tone = 'field' }) => (
+  <div className="flex items-center gap-6">
+    <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">{label}</Typography>
+    <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
+      {options.map((option) => (
+        <button
+          key={option.label}
+          onClick={option.onClick}
+          className={`px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${option.on ? TONES[tone] : 'text-ink-3 hover:text-ink-1'}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
+const DamageCalculatorTemplate: React.FC<DamageCalculatorTemplateProps> = ({ attackerPanel, defenderPanel, resultsPanel, state, dispatch }) => {
   return (
     <div className="min-h-screen py-12">
       <div className="container mx-auto px-4 max-w-6xl">
@@ -44,132 +54,35 @@ const DamageCalculatorTemplate: React.FC<DamageCalculatorTemplateProps> = ({
 
           {/* Middle Section: Field Conditions */}
           <div className="w-full bg-card p-6 rounded-2xl border border-line flex flex-wrap items-center justify-center gap-x-12 gap-y-6">
-            <div className="flex items-center gap-6">
-              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Field Weather</Typography>
-              <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
-                {weatherOptions.map(w => (
-                  <button
-                    key={w}
-                    onClick={() => onWeatherChange(w)}
-                    className={`
-                      px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                      ${activeWeather === w
-                        ? 'bg-field-soft text-field border border-field-line'
-                        : 'text-ink-3 hover:text-ink-1'}
-                    `}
-                  >
-                    {w}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6">
-              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Spread Moves</Typography>
-              <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
-                <button
-                  onClick={() => onSpreadTargetChange(false)}
-                  className={`
-                    px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                    ${!isSpreadTarget
-                      ? 'bg-accent-soft text-accent border border-accent-soft-line'
-                      : 'text-ink-3 hover:text-ink-1'}
-                  `}
-                >
-                  1 target
-                </button>
-                <button
-                  onClick={() => onSpreadTargetChange(true)}
-                  className={`
-                    px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                    ${isSpreadTarget
-                      ? 'bg-accent-soft text-accent border border-accent-soft-line'
-                      : 'text-ink-3 hover:text-ink-1'}
-                  `}
-                >
-                  2 targets
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6">
-              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Field Auras</Typography>
-              <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
-                <button
-                  onClick={() => onToggleFieldAura('isFairyAura')}
-                  className={`
-                    px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                    ${isFairyAura
-                      ? 'bg-field-soft text-field border border-field-line'
-                      : 'text-ink-3 hover:text-ink-1'}
-                  `}
-                >
-                  Fairy
-                </button>
-                <button
-                  onClick={() => onToggleFieldAura('isDarkAura')}
-                  className={`
-                    px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                    ${isDarkAura
-                      ? 'bg-field-soft text-field border border-field-line'
-                      : 'text-ink-3 hover:text-ink-1'}
-                  `}
-                >
-                  Dark
-                </button>
-                <button
-                  onClick={() => onToggleFieldAura('isAuraBreak')}
-                  className={`
-                    px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                    ${isAuraBreak
-                      ? 'bg-field-soft text-field border border-field-line'
-                      : 'text-ink-3 hover:text-ink-1'}
-                  `}
-                >
-                  Break
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6">
-              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Field Terrain</Typography>
-              <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
-                {terrainOptions.map(t => (
-                  <button
-                    key={t}
-                    onClick={() => onTerrainChange(t)}
-                    className={`
-                      px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                      ${activeTerrain === t
-                        ? 'bg-field-soft text-field border border-field-line'
-                        : 'text-ink-3 hover:text-ink-1'}
-                    `}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6">
-              <Typography variant="label" className="text-ink-3 uppercase tracking-widest text-[9px] font-black">Field Gravity</Typography>
-              <div className="flex bg-inset p-1 rounded-xl gap-1 border border-line">
-                <button
-                  onClick={onToggleGravity}
-                  className={`
-                    px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all
-                    ${isGravity
-                      ? 'bg-field-soft text-field border border-field-line'
-                      : 'text-ink-3 hover:text-ink-1'}
-                  `}
-                >
-                  Active
-                </button>
-              </div>
-            </div>
+            <OptionGroup
+              label="Field Weather"
+              options={WEATHERS.map((w) => ({ label: w, on: state.weather === w, onClick: () => dispatch({ type: 'SET_WEATHER', payload: w }) }))}
+            />
+            <OptionGroup
+              label="Spread Moves"
+              tone="accent"
+              options={[
+                { label: '1 target', on: !state.isSpreadTarget, onClick: () => dispatch({ type: 'SET_SPREAD_TARGET', payload: false }) },
+                { label: '2 targets', on: state.isSpreadTarget, onClick: () => dispatch({ type: 'SET_SPREAD_TARGET', payload: true }) },
+              ]}
+            />
+            <OptionGroup
+              label="Field Auras"
+              options={[
+                { label: 'Fairy', on: state.isFairyAura, onClick: () => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isFairyAura' }) },
+                { label: 'Dark', on: state.isDarkAura, onClick: () => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isDarkAura' }) },
+                { label: 'Break', on: state.isAuraBreak, onClick: () => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: 'isAuraBreak' }) },
+              ]}
+            />
+            <OptionGroup
+              label="Field Terrain"
+              options={TERRAINS.map((t) => ({ label: t, on: state.terrain === t, onClick: () => dispatch({ type: 'SET_TERRAIN', payload: t }) }))}
+            />
+            <OptionGroup
+              label="Field Gravity"
+              options={[{ label: 'Active', on: state.isGravity, onClick: () => dispatch({ type: 'TOGGLE_GRAVITY' }) }]}
+            />
           </div>
-
-          {/* Bottom Section: Setup */}
 
           {/* Bottom Section: Setup */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">

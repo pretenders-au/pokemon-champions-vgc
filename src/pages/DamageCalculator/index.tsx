@@ -1,22 +1,15 @@
 import React, { useReducer, useMemo, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DamageCalculatorTemplate from '@/components/templates/DamageCalculatorTemplate';
-import ResultsPanel, { DamageResult } from '@/components/organisms/ResultsPanel';
-import { calculateHP, calculateStat, calculateSmogonDamage, mapToSmogonPokemon, mapToSmogonField, mapToSmogonMove, getMovePowerModifier } from '@/features/damage-calculator/utils/damage-calc';
+import ResultsPanel from '@/components/organisms/ResultsPanel';
 import { usePokemonList, useMoveList } from '@/features/pokemon/hooks/useDex';
-import { fetchTypeEfficacy, calculateEffectiveness, TypeEfficacyMap } from '@/features/pokemon/utils/type-effectiveness';
-import { TYPE_IDS, REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
-import { POKEMON_PRESETS, PokemonPreset } from '@/features/pokemon/utils/pokemon-presets';
-import { getNatureFromStats } from '@/features/pokemon/utils/pokemon-natures';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
-import { AEGISLASH_ID } from '@/features/pokemon/hooks/usePokemonEditor';
 
 import { useFormat } from '@/features/formats/FormatContext';
 import { useCalculatorState, SideState } from '@/features/damage-calculator/hooks/useCalculatorState';
 import { useCalculatorActions } from '@/features/damage-calculator/hooks/useCalculatorActions';
 import { useDamageCalc } from '@/features/damage-calculator/hooks/useDamageCalc';
 import SidePanel from '@/features/damage-calculator/components/SidePanel';
-import { ResultSummary } from '@/features/damage-calculator/components/ResultSummary';
 import { LazyView, ScanTeamModal } from '@/components/templates/LazyView';
 import OneTapCaptureToggle from '@/features/scan/OneTapCaptureToggle';
 import { useBattleRoster } from '@/features/scan/useBattleRoster';
@@ -61,7 +54,6 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
   const { format } = useFormat();
   const pokemonList = usePokemonList(format);
   const moveList = useMoveList();
-  const [efficacyMap, setEfficacyMap] = useState<TypeEfficacyMap>({});
   const [isScanModalOpen, setIsScanModalOpen] = useState<boolean>(); // undefined until first opened: not fetched yet
   const { teams, createTeam } = useTeams();
   const actions = useCalculatorActions(dispatch, pokemonList, moveList);
@@ -76,36 +68,18 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
     [myTeam],
   );
 
-  // Type efficacy is not format-scoped and not a dex table, so it keeps its own load.
-  useEffect(() => {
-    let cancelled = false;
-    fetchTypeEfficacy()
-      .then((m) => { if (!cancelled) setEfficacyMap(m); })
-      .catch((e) => console.error('Failed to fetch type efficacy:', e));
-    return () => { cancelled = true; };
-  }, []);
+  const { p1Results, p2Results } = useDamageCalc(state, pokemonList);
 
-  const { p1MaxHp, p2MaxHp, p1Results, p2Results } = useDamageCalc(state, pokemonList, efficacyMap);
-
-  const handleLoadDefender = async (pokemonId: number, opts?: { hpPercent?: number | null }) => {
-    const p = pokemonList.find((p) => p.id === pokemonId);
-    if (!p) return;
-    await actions.handleSelectPokemon('p2', p);
-    if (opts?.hpPercent != null) dispatch({ type: 'SET_HP_PERCENT', payload: { side: 'p2', val: opts.hpPercent } });
-    const build = loadSavedBuild(p.nameEn);
-    if (build) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side: 'p2', build } });
-    dispatch({ type: 'SET_SCAN_LOADED', payload: { side: 'p2', val: true } });
+  const loadScanned = (side: 'p1' | 'p2') => async (pokemonId: number, opts?: { hpPercent?: number | null }) => {
+    const pokemon = pokemonById.get(pokemonId);
+    if (!pokemon) return;
+    await actions.handleSelectPokemon(side, pokemon);
+    if (opts?.hpPercent != null) dispatch({ type: 'SET_HP_PERCENT', payload: { side, val: opts.hpPercent } });
+    const build = loadSavedBuild(pokemon.nameEn);
+    if (build) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side, build } });
+    dispatch({ type: 'SET_SCAN_LOADED', payload: { side, val: true } });
   };
-
-  const handleLoadAttacker = async (pokemonId: number, opts?: { hpPercent?: number | null }) => {
-    const p = pokemonList.find((p) => p.id === pokemonId);
-    if (!p) return;
-    await actions.handleSelectPokemon('p1', p);
-    if (opts?.hpPercent != null) dispatch({ type: 'SET_HP_PERCENT', payload: { side: 'p1', val: opts.hpPercent } });
-    const build = loadSavedBuild(p.nameEn);
-    if (build) dispatch({ type: 'APPLY_SAVED_BUILD', payload: { side: 'p1', build } });
-    dispatch({ type: 'SET_SCAN_LOADED', payload: { side: 'p1', val: true } });
-  };
+  const handleLoadDefender = loadScanned('p2');
 
   // Confirming an opponent team starts a new battle.
   useEffect(() => { dispatch({ type: 'START_BATTLE', payload: battleId }); }, [battleId, dispatch]);
@@ -225,7 +199,7 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
         host={{
           kind: 'calc',
           onLoadDefender: handleLoadDefender,
-          onLoadAttacker: handleLoadAttacker,
+          onLoadAttacker: loadScanned('p1'),
           onSaveTeam: handleSaveOppTeam,
           onConfirmRoster: confirmRoster,
           battleRoster,
@@ -245,8 +219,6 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
           moveList={moveList}
           p1Results={p1Results}
           p2Results={p2Results}
-          p1MaxHp={p1MaxHp}
-          p2MaxHp={p2MaxHp}
           actions={actions}
           onApplySpread={handleApplySpread}
           onResetBuild={handleResetBuild}
@@ -263,28 +235,9 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
   return (
     <>
     <DamageCalculatorTemplate
-      activeWeather={state.weather}
-      onWeatherChange={(w) => dispatch({ type: 'SET_WEATHER', payload: w })}
-      activeTerrain={state.terrain}
-      onTerrainChange={(t) => dispatch({ type: 'SET_TERRAIN', payload: t })}
-      isGravity={state.isGravity}
-      onToggleGravity={() => dispatch({ type: 'TOGGLE_GRAVITY' })}
-      isSpreadTarget={state.isSpreadTarget}
-      onSpreadTargetChange={(isSpread) => dispatch({ type: 'SET_SPREAD_TARGET', payload: isSpread })}
-      isFairyAura={state.isFairyAura}
-      isDarkAura={state.isDarkAura}
-      isAuraBreak={state.isAuraBreak}
-      onToggleFieldAura={(aura) => dispatch({ type: 'TOGGLE_FIELD_AURA', payload: aura })}
-      resultsPanel={
-        <ResultSummary 
-          state={state} 
-          dispatch={dispatch} 
-          p1Results={p1Results} 
-          p2Results={p2Results} 
-          p1MaxHp={p1MaxHp} 
-          p2MaxHp={p2MaxHp} 
-        />
-      }
+      state={state}
+      dispatch={dispatch}
+      resultsPanel={<ResultsPanel state={state} dispatch={dispatch} p1Results={p1Results} p2Results={p2Results} />}
       attackerPanel={
         <SidePanel
           side="p1"

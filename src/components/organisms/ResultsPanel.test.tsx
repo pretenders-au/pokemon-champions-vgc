@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ResultSummary } from './ResultSummary';
+import ResultsPanel from './ResultsPanel';
 import { initialState } from '@/features/damage-calculator/hooks/useCalculatorState';
 
 it('names what is set on each side beside its result: the controls are far below', () => {
   const results = [null, null, null, null];
   const summary = (state = initialState) =>
-    <ResultSummary state={state} dispatch={vi.fn()} p1Results={results} p2Results={results} p1MaxHp={175} p2MaxHp={175} />;
+    <ResultsPanel state={state} dispatch={vi.fn()} p1Results={results} p2Results={results} />;
   const { rerender } = render(summary());
   for (const label of ['Pokémon 1 Status', 'Pokémon 2 Status']) expect(screen.getByText(label)).toBeTruthy();
 
