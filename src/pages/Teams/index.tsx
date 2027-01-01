@@ -4,7 +4,7 @@ import { useTeams, TeamMember, TeamWithMembers } from '@/features/teams/hooks/us
 import PokemonImage from '@/components/atoms/PokemonImage';
 import ItemImage from '@/components/atoms/ItemImage';
 import TeamExportModal from '@/components/organisms/TeamExportModal';
-import ScanTeamModal from '@/features/scan/ScanTeamModal';
+import { LazyView, ScanTeamModal } from '@/components/templates/LazyView';
 import { ParsedShowdownSet } from '@/features/pokemon/utils/showdown-parser';
 import { resolveSets, KIND_LABEL } from '@/features/pokemon/utils/showdown-import';
 import { appDex } from '@/features/pokemon/utils/appDex';
@@ -31,7 +31,7 @@ const TeamsPage: React.FC = () => {
   const pokemonList = usePokemonList(format);
   const moveList = useMoveList();
   const [exportTeam, setExportTeam] = useState<TeamWithMembers | null>(null);
-  const [isScanModalOpen, setIsScanModalOpen] = useState(false);
+  const [isScanModalOpen, setIsScanModalOpen] = useState<boolean>(); // undefined until first opened: not fetched yet
   const { toast } = useToast();
   const mode = useViewportMode();
   const isMobile = mode === 'arena';
@@ -315,12 +315,16 @@ const TeamsPage: React.FC = () => {
         />
       )}
 
-      <ScanTeamModal
-        isOpen={isScanModalOpen}
-        onClose={() => setIsScanModalOpen(false)}
-        pokemonList={pokemonList}
-        host={{ kind: 'import', onImport: handleImportTeam }}
-      />
+      {isScanModalOpen !== undefined && (
+        <LazyView>
+          <ScanTeamModal
+            isOpen={isScanModalOpen}
+            onClose={() => setIsScanModalOpen(false)}
+            pokemonList={pokemonList}
+            host={{ kind: 'import', onImport: handleImportTeam }}
+          />
+        </LazyView>
+      )}
       <ToastNotification message={toast} />
     </div>
   );

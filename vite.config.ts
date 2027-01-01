@@ -21,6 +21,10 @@ export default defineConfig(({ mode }) => ({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  // Fonts stay files: inlined, every alphabet's small subset would be part of the first download.
+  build: {
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

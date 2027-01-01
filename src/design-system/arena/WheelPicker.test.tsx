@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
-import { WheelPicker, RANK_OPTIONS } from './WheelPicker';
+import { WheelPicker, RANK_OPTIONS, SP_OPTIONS } from './WheelPicker';
 
 const ROW = 28; // must match WheelPicker's row height
 
@@ -36,4 +36,30 @@ it('does not re-emit when scrolled back to the current index', () => {
   vi.useRealTimers();
 
   expect(onChange).not.toHaveBeenCalled();
+});
+
+it('opens on its initial non-zero value and avoids writing scrollTop when starting at 0', () => {
+  const scrollTopSetter = vi.spyOn(Element.prototype, 'scrollTop', 'set');
+  try {
+    const { rerender } = render(<WheelPicker label="HP SP" options={SP_OPTIONS} index={0} onChange={vi.fn()} />);
+    const zeroWheel = screen.getByLabelText('HP SP') as HTMLElement;
+    expect(zeroWheel.scrollTop).toBe(0);
+    expect(zeroWheel.getAttribute('aria-valuetext')).toBe('0');
+    expect(scrollTopSetter).not.toHaveBeenCalled();
+
+    rerender(<WheelPicker label="HP SP" options={SP_OPTIONS} index={16} onChange={vi.fn()} />);
+    expect(zeroWheel.scrollTop).toBe(16 * ROW);
+    expect(zeroWheel.getAttribute('aria-valuetext')).toBe('16');
+
+    rerender(<WheelPicker label="HP SP" options={SP_OPTIONS} index={0} onChange={vi.fn()} />);
+    expect(zeroWheel.scrollTop).toBe(0);
+    expect(zeroWheel.getAttribute('aria-valuetext')).toBe('0');
+
+    render(<WheelPicker label="Atk SP" options={SP_OPTIONS} index={12} onChange={vi.fn()} />);
+    const nonZeroWheel = screen.getByLabelText('Atk SP') as HTMLElement;
+    expect(nonZeroWheel.scrollTop).toBe(12 * ROW);
+    expect(nonZeroWheel.getAttribute('aria-valuetext')).toBe('12');
+  } finally {
+    scrollTopSetter.mockRestore();
+  }
 });

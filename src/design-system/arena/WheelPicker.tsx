@@ -32,7 +32,11 @@ export function WheelPicker({ label, options, index, onChange, active, ariaLabel
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (!mounted.current) { mounted.current = true; el.scrollTop = index * ROW; return; }
+    if (!mounted.current) {
+      mounted.current = true;
+      if (index > 0) el.scrollTop = index * ROW; // at 0 it is there already, and writing it costs a layout
+      return;
+    }
     if (settled.current !== index && centeredRef.current !== index) {
       el.scrollTop = index * ROW;
       settled.current = index;

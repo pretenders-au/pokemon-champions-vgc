@@ -9,7 +9,7 @@ import { resolveSet, resolveSetWith, toConfig, KIND_LABEL, type Resolution } fro
 import { appDex } from '@/features/pokemon/utils/appDex';
 import { fetchTeamFromUrl } from '@/services/paste-fetcher';
 import { REVERSE_TYPE_IDS } from '@/features/pokemon/utils/pokemon-types';
-import { ArenaPlayerScanReview } from '@/features/scan/ArenaPlayerScanReview';
+import { ArenaPlayerScanReview, LazyView } from '@/components/templates/LazyView';
 import { ArenaReviewMon } from './ArenaReviewMon';
 import PokemonSearchSelect from '@/components/molecules/PokemonSearchSelect';
 import { pokemonRepository } from '@/db/repositories/pokemon.repo';
@@ -76,6 +76,7 @@ const notice: React.CSSProperties = {
  */
 export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveList, onBack, onScanSave, onCreate, initialName, initialConfigs, submitLabel, initialMethod, portrait }) => {
   const [method, setMethod] = useState<Method>(initialMethod ?? (initialConfigs ? 'build' : 'paste'));
+  const [scanOpened, setScanOpened] = useState(method === 'scan');
   const [name, setName] = useState(initialName ?? '');
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
@@ -202,20 +203,24 @@ export const ArenaAddTeam: React.FC<ArenaAddTeamProps> = ({ pokemonList, moveLis
         />
         <div style={{ display: 'flex', gap: 3, padding: 3, background: 'var(--surface-inset)', borderRadius: 'var(--r-pill)', border: '1px solid var(--line-1)' }}>
           {METHODS.map((m) => (
-            <button key={m.key} onClick={() => setMethod(m.key)} style={seg(method === m.key)}>{m.label}</button>
+            <button key={m.key} onClick={() => { setMethod(m.key); if (m.key === 'scan') setScanOpened(true); }} style={seg(method === m.key)}>{m.label}</button>
           ))}
         </div>
       </div>
 
       {/* body */}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', scrollbarWidth: 'none', padding: '14px 16px' }}>
-        {/* Keep the scan mounted (just hidden) across method switches so a scanned team isn't lost when toggling to Paste. */}
-        <div style={{ display: method === 'scan' ? 'block' : 'none', height: '100%' }}>
-          <ArenaPlayerScanReview
-            portrait={portrait} pokemonList={pokemonList} moveList={moveList}
-            onSave={(members) => { if (mayReplace(members)) onScanSave(members, name); }}
-          />
-        </div>
+        {/* Once opened, keep the scan mounted (just hidden) across method switches so a scanned team isn't lost when toggling to Paste. */}
+        {scanOpened && (
+          <div style={{ display: method === 'scan' ? 'block' : 'none', height: '100%' }}>
+            <LazyView>
+              <ArenaPlayerScanReview
+                portrait={portrait} pokemonList={pokemonList} moveList={moveList}
+                onSave={(members) => { if (mayReplace(members)) onScanSave(members, name); }}
+              />
+            </LazyView>
+          </div>
+        )}
         {method !== 'scan' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {method === 'paste' && (

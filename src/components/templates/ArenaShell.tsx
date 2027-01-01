@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppBar, RegPill, TabBar, ARENA_TABS, ThemeToggle, NavRail } from '@/design-system/arena';
 import { CaptureToggleButton } from '@/features/scan/CaptureToggleButton';
 import { useFormat } from '@/features/formats/FormatContext';
+import { LazyView } from '@/components/templates/LazyView';
 
 const ROUTE_BY_TAB: Record<string, string> = {
   calc: '/', teams: '/teams', sp: '/ev-converter', speed: '/speed-tiers',
@@ -72,7 +73,7 @@ const ArenaShell: React.FC<{ landscape?: boolean }> = ({ landscape = false }) =>
         />
       )}
       <main style={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', paddingRight: 'var(--safe-right)' }}>
-        <Outlet />
+        <LazyView resetKey={location.pathname}><Outlet /></LazyView>
       </main>
       {!landscape && <TabBar active={active} tabs={ARENA_TABS} onChange={(id) => navigate(ROUTE_BY_TAB[id] ?? '/')} />}
       {regOpen && (

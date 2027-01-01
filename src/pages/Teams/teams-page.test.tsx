@@ -85,7 +85,9 @@ describe('Teams page on a phone', () => {
     await teamRepository.createTeam('Rain', [mon(445)]);
     render(app());
     fireEvent.click(await screen.findByRole('button', { name: 'Edit team' }));
-    await settled(async () => { fireEvent.click(screen.getByText('save scan')); });
+    fireEvent.click(screen.getByText('Scan'));
+    const saveScan = await screen.findByText('save scan');
+    await settled(async () => { fireEvent.click(saveScan); });
     expect(screen.queryByPlaceholderText('Team name')).toBeNull();
     expect(await saved()).toEqual([['Rain', [6]]]);
   });
@@ -195,7 +197,9 @@ describe('Teams page on a phone', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: 'New team' }))[0]);
     fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: 'Sun' } });
     await settled(async () => { saveInFloatingWindow('Scanned'); });
-    await settled(async () => { fireEvent.click(screen.getByText('save scan')); });
+    fireEvent.click(screen.getByText('Scan'));
+    const saveScan = await screen.findByText('save scan');
+    await settled(async () => { fireEvent.click(saveScan); });
     expect(screen.queryByPlaceholderText('Team name')).toBeNull();
     expect(screen.getAllByText('Sun')).toHaveLength(2); // in the list and as the open team
     expect((await saved()).map(([name]) => name).sort()).toEqual(['Scanned', 'Sun']);

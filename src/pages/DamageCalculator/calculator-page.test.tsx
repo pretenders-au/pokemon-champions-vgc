@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { CalcAction, CalcState } from '@/features/damage-calculator/hooks/useCalculatorState';
 import type { useCalculatorActions } from '@/features/damage-calculator/hooks/useCalculatorActions';
@@ -10,6 +10,7 @@ import { loadSavedBuild, SAVED_BUILDS_KEY, type SavedBuild } from '@/features/da
 
 // The page's own state, roster and saved builds are real; the layout and the scan modal only hand
 // the test what the page gave them.
+const viewport = vi.hoisted(() => ({ mode: 'arena' as 'arena' | 'desktop' }));
 const page = vi.hoisted(() => ({}) as {
   state: CalcState; dispatch: (a: CalcAction) => void; actions: ReturnType<typeof useCalculatorActions>;
   onResetBuild: (side: 'p1' | 'p2') => void; scan: Extract<ScanHost, { kind: 'calc' }>;
@@ -17,9 +18,14 @@ const page = vi.hoisted(() => ({}) as {
 vi.mock('@/features/damage-calculator/components/mobile/ArenaCalculator', () => ({
   ArenaCalculator: ({ state, dispatch, actions, onResetBuild }: typeof page) => { Object.assign(page, { state, dispatch, actions, onResetBuild }); return null; },
 }));
+vi.mock('@/components/templates/DamageCalculatorTemplate', () => ({
+  default: ({ defenderPanel }: { defenderPanel: React.ReactNode }) => <>{defenderPanel}</>,
+}));
+vi.mock('@/features/damage-calculator/components/SidePanel', () => ({ default: () => null }));
+vi.mock('@/features/damage-calculator/components/ResultSummary', () => ({ ResultSummary: () => null }));
 vi.mock('@/features/scan/ScanTeamModal', () => ({ default: ({ host }: { host: typeof page.scan }) => { page.scan = host; return null; } }));
 vi.mock('@/db', () => ({ getDb: async () => ({}) }));
-vi.mock('@/hooks/useViewportMode', () => ({ useViewportMode: () => 'arena' }));
+vi.mock('@/hooks/useViewportMode', () => ({ useViewportMode: () => viewport.mode }));
 vi.mock('@/features/formats/FormatContext', () => ({ useFormat: () => ({ format: 'reg-h' }) }));
 vi.mock('@/features/pokemon/hooks/useDex', () => {
   const list = [[445, 'Garchomp'], [279, 'Pelipper'], [10058, 'Mega Garchomp'], [448, 'Lucario'], [10059, 'Mega Lucario']].map(([id, nameEn]) => ({ id, nameEn, baseHp: 100, baseAttack: 100, baseDefense: 100, baseSpAtk: 100, baseSpDef: 100, baseSpeed: 100 }));
@@ -31,7 +37,14 @@ vi.mock('@/db/repositories/pokemon.repo', () => ({ pokemonRepository: { getPokem
 import DamageCalculatorPage, { type OverlayDefender } from './index';
 
 const open = async (overlayDefender?: OverlayDefender, onDefenderChange?: (id: number | null) => void) => {
-  const view = render(<MemoryRouter><DamageCalculatorPage overlayDefender={overlayDefender} onDefenderChange={onDefenderChange} /></MemoryRouter>);
+  // ScanTeamModal mounts only once opened, so open it via the desktop button then switch to arena
+  // to capture both the modal host callbacks and ArenaCalculator's props.
+  viewport.mode = 'desktop';
+  const ui = () => <MemoryRouter><DamageCalculatorPage overlayDefender={overlayDefender} onDefenderChange={onDefenderChange} /></MemoryRouter>;
+  const view = render(ui());
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Scan opponent' })); });
+  viewport.mode = 'arena';
+  view.rerender(ui());
   await act(async () => {});
   return view;
 };
@@ -44,7 +57,16 @@ const midBattle: CalcAction[] = [
 const written = async (key: string) => act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); });
 
 describe('the calculator page', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); page.scan = undefined as never; });
+
+  it('does not mount the scan modal until Scan opponent is clicked', async () => {
+    viewport.mode = 'desktop';
+    render(<MemoryRouter><DamageCalculatorPage /></MemoryRouter>);
+    await act(async () => {});
+    expect(page.scan).toBeUndefined();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Scan opponent' })); });
+    await waitFor(() => expect(page.scan).toBeDefined());
+  });
 
   it('has the same matchup after the user leaves it and comes back', async () => {
     const { unmount } = await open();

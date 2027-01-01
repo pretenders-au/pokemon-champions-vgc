@@ -253,26 +253,30 @@ describe('ArenaAddTeam — editing a team', () => {
     expect(ids(onCreate.mock.calls[0][1])).toEqual([445]);
   });
 
-  it('asks before a scan does, and passes the typed name on', () => {
+  it('asks before a scan does, and passes the typed name on', async () => {
     edit([member(445), member(6)]);
     fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: 'Sun' } });
-    fireEvent.click(screen.getByText('save scan'));
+    fireEvent.click(screen.getByText('Scan'));
+    const saveScan = await screen.findByText('save scan');
+    fireEvent.click(saveScan);
     expect(onScanSave).not.toHaveBeenCalled();
 
     confirm.mockReturnValue(true);
-    fireEvent.click(screen.getByText('save scan'));
+    fireEvent.click(saveScan);
     expect(onScanSave).toHaveBeenCalledWith([{ selectedId: 445 }], 'Sun');
   });
 
-  it('asks before it replaces what another window did to this team in the meantime', () => {
+  it('asks before it replaces what another window did to this team in the meantime', async () => {
     const { rerender } = edit([member(445)]);
     rerender(editScreen([member(445), member(6)]));
     fireEvent.click(screen.getByText('Save changes'));
-    fireEvent.click(screen.getByText('save scan'));
+    fireEvent.click(screen.getByText('Scan'));
+    fireEvent.click(await screen.findByText('save scan'));
     expect(confirm.mock.calls).toEqual(Array(2).fill(['This team was changed in another window. Replace it with what is shown here?']));
     expect(onCreate).not.toHaveBeenCalled();
     expect(onScanSave).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByText('Build'));
     rerender(editScreen([member(445)], 'Renamed there'));
     fireEvent.click(screen.getByText('Save changes'));
     expect(onCreate).not.toHaveBeenCalled();
@@ -280,5 +284,18 @@ describe('ArenaAddTeam — editing a team', () => {
     confirm.mockReturnValue(true);
     fireEvent.click(screen.getByText('Save changes'));
     expect(ids(onCreate.mock.calls[0][1])).toEqual([445]);
+  });
+
+  it('mounts the scan panel only once opened, then keeps it mounted across tab switches', async () => {
+    edit([member(445)]);
+    expect(screen.queryByText('save scan')).toBeNull();
+
+    fireEvent.click(screen.getByText('Scan'));
+    const saveScan = await screen.findByText('save scan');
+    expect(saveScan).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Paste'));
+    // Still mounted in the DOM (just hidden) so scanned state survives tab switches.
+    expect(screen.getByText('save scan')).toBe(saveScan);
   });
 });

@@ -17,7 +17,7 @@ import { useCalculatorActions } from '@/features/damage-calculator/hooks/useCalc
 import { useDamageCalc } from '@/features/damage-calculator/hooks/useDamageCalc';
 import SidePanel from '@/features/damage-calculator/components/SidePanel';
 import { ResultSummary } from '@/features/damage-calculator/components/ResultSummary';
-import ScanTeamModal from '@/features/scan/ScanTeamModal';
+import { LazyView, ScanTeamModal } from '@/components/templates/LazyView';
 import OneTapCaptureToggle from '@/features/scan/OneTapCaptureToggle';
 import { useBattleRoster } from '@/features/scan/useBattleRoster';
 import OpponentRosterChips from '@/features/scan/OpponentRosterChips';
@@ -62,7 +62,7 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
   const pokemonList = usePokemonList(format);
   const moveList = useMoveList();
   const [efficacyMap, setEfficacyMap] = useState<TypeEfficacyMap>({});
-  const [isScanModalOpen, setIsScanModalOpen] = useState(false);
+  const [isScanModalOpen, setIsScanModalOpen] = useState<boolean>(); // undefined until first opened: not fetched yet
   const { teams, createTeam } = useTeams();
   const actions = useCalculatorActions(dispatch, pokemonList, moveList);
   const { toast } = useToast();
@@ -216,21 +216,23 @@ const DamageCalculatorPage: React.FC<DamageCalculatorPageProps> = ({ overlayDefe
 
   // The mobile and desktop branches below render the same modal, so it is built once here
   // — the host cannot drift between the two paths.
-  const scanModal = (
-    <ScanTeamModal
-      isOpen={isScanModalOpen}
-      onClose={() => setIsScanModalOpen(false)}
-      pokemonList={pokemonList}
-      host={{
-        kind: 'calc',
-        onLoadDefender: handleLoadDefender,
-        onLoadAttacker: handleLoadAttacker,
-        onSaveTeam: handleSaveOppTeam,
-        onConfirmRoster: confirmRoster,
-        battleRoster,
-        myTeamIds,
-      }}
-    />
+  const scanModal = isScanModalOpen !== undefined && (
+    <LazyView>
+      <ScanTeamModal
+        isOpen={isScanModalOpen}
+        onClose={() => setIsScanModalOpen(false)}
+        pokemonList={pokemonList}
+        host={{
+          kind: 'calc',
+          onLoadDefender: handleLoadDefender,
+          onLoadAttacker: handleLoadAttacker,
+          onSaveTeam: handleSaveOppTeam,
+          onConfirmRoster: confirmRoster,
+          battleRoster,
+          myTeamIds,
+        }}
+      />
+    </LazyView>
   );
 
   if (isMobile) {
