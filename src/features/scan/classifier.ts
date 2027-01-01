@@ -1,5 +1,5 @@
 // src/features/scan/classifier.ts
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/wasm';
 import type { Candidate, RgbaImage } from './types';
 
 export function softmax(logits: Float32Array | number[]): number[] {
