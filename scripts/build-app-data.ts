@@ -43,8 +43,6 @@ export function buildAppData(): Record<string, string> {
       name_zh_hans AS nameZhHans FROM abilities ORDER BY id`),
     pokemonAbilities: table(`SELECT pokemon_id AS pokemonId, ability_id AS abilityId, slot
       FROM pokemon_abilities ORDER BY pokemon_id, ability_id`),
-    typeEfficacy: table(`SELECT damage_type_id AS damageTypeId, target_type_id AS targetTypeId,
-      damage_factor AS damageFactor FROM type_efficacy ORDER BY rowid`),
   };
 
   const learners = db.prepare('SELECT DISTINCT pokemon_id FROM pokemon_moves ORDER BY pokemon_id').pluck().all() as number[];

@@ -9,7 +9,6 @@ interface Dex {
   moves: (MoveData & { nameZhHans: string | null })[];
   abilities: { id: number; nameEn: string; nameJa: string | null; nameZh: string | null; nameZhHans: string | null }[];
   pokemonAbilities: { pokemonId: number; abilityId: number; slot: number }[];
-  typeEfficacy: { damageTypeId: number; targetTypeId: number; damageFactor: number }[];
 }
 
 export const fetchJson = async (file: string) => {

@@ -144,7 +144,7 @@ const OverlayApp: React.FC = () => {
     }
   }, [pokemonList]);
 
-  // A tap can land before sql.js finishes loading; finish it when data is up.
+  // A tap can land before the dex finishes loading; finish it when data is up.
   useEffect(() => {
     if (pokemonList.length > 0 && pendingBlob.current) {
       const blob = pendingBlob.current;
