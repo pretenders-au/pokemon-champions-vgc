@@ -13,13 +13,12 @@ export const NATURE_OPTIONS = ['0.9×', '1.0×', '1.1×']; // index 0 = hinder, 
  * once a flick comes to rest, so a fast spin doesn't fire a value per frame.
  * The centered row is the selected value, framed by an accent band.
  */
-export function WheelPicker({ label, options, index, onChange, active, ariaLabel }: {
+export function WheelPicker({ label, options, index, onChange, active }: {
   label?: string;
   options: string[];
   index: number;
   onChange: (index: number) => void;
   active?: boolean;
-  ariaLabel?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const settled = useRef(index);      // last index reflected in scroll / emitted
@@ -88,7 +87,7 @@ export function WheelPicker({ label, options, index, onChange, active, ariaLabel
           className="arena-wheel-scroll"
           role="slider"
           tabIndex={0}
-          aria-label={ariaLabel ?? label}
+          aria-label={label}
           aria-valuetext={options[centered]}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { nudge(1); e.preventDefault(); }

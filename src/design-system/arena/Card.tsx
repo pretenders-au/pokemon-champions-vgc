@@ -1,18 +1,15 @@
 import React from 'react';
 
-/**
- * Card — the raised surface that holds everything. Flat fill + hairline border.
- * `inset` for a card-on-card / input surface.
- */
-export function Card({ children, inset = false, padded = true, style = {}, ...rest }: {
-  children?: React.ReactNode; inset?: boolean; padded?: boolean; style?: React.CSSProperties;
+/** Card — the raised surface that holds everything. Flat fill + hairline border. */
+export function Card({ children, padded = true, style = {}, ...rest }: {
+  children?: React.ReactNode; padded?: boolean; style?: React.CSSProperties;
 } & React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       style={{
-        background: inset ? 'var(--surface-inset)' : 'var(--surface-card)',
-        border: `1px solid ${inset ? 'var(--line-2)' : 'var(--border-card)'}`,
-        borderRadius: inset ? 'var(--r-sm)' : 'var(--r-md)',
+        background: 'var(--surface-card)',
+        border: '1px solid var(--border-card)',
+        borderRadius: 'var(--r-md)',
         padding: padded ? 'var(--sp-4)' : 0,
         fontFamily: 'var(--font-ui)',
         color: 'var(--text-body)',

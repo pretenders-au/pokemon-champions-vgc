@@ -56,11 +56,12 @@ export function hpTextRegion(
   panel: TileBox,
   img: { width: number; height: number },
   heightFactor = 1.3,
+  yFactor = 0.45,
 ): TileBox {
   // The HP text straddles the plate's bottom edge (the panel blob is the
   // magenta/purple plate only) — start mid-plate so the glyphs are whole. The
   // name text at the plate's top stays outside the region.
-  const y = Math.min(img.height - 1, panel.y + Math.round(panel.h * 0.45));
+  const y = Math.min(img.height - 1, panel.y + Math.round(panel.h * yFactor));
   return {
     x: panel.x,
     y,
@@ -379,15 +380,9 @@ export function measureHpBarFill(img: RgbaImage, panel: TileBox): number | null 
 }
 
 function measureHpBarFillIn(img: RgbaImage, panel: TileBox, heightFactor: number): number | null {
-  // The bar's own search window: taller than the text region (the bar can sit
-  // right at the plate's bottom edge, above where the HP text starts).
-  const y0 = Math.min(img.height - 1, panel.y + Math.round(panel.h * 0.2));
-  const region = {
-    x: panel.x,
-    y: y0,
-    w: Math.max(0, Math.min(panel.w, img.width - panel.x)),
-    h: Math.max(0, Math.min(Math.round(panel.h * heightFactor), img.height - y0)),
-  };
+  // The bar's own search window: starts higher than the text region (the bar can
+  // sit right at the plate's bottom edge, above where the HP text starts).
+  const region = hpTextRegion(panel, img, heightFactor, 0.2);
   // Fill colors: green/yellow/orange (h<140) or TRUE red (h>=350) — the gate
   // must exclude the magenta plate (h~325-345), which otherwise wins rows.
   const fillAt = (x: number, y: number) => {
