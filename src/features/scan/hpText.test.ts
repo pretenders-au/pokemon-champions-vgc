@@ -3,12 +3,10 @@ import {
   decodeWindow,
   clusterGlyphBoxes,
   extractGlyphs,
-  matchGlyph,
   measureHpBarFill,
   normalizeGlyph,
   parseHpText,
   readHpFromPanel,
-  segmentGlyphs,
   whiteMask,
   type BinMask,
 } from './hpText';
@@ -83,21 +81,6 @@ describe('whiteMask', () => {
   });
 });
 
-describe('segmentGlyphs', () => {
-  it('splits glyphs on empty columns and keeps x order', () => {
-    const mask = maskOf([
-      '.##..#..##.',
-      '.##..#..##.',
-      '.##..#..##.',
-      '.##..#..##.',
-      '.##..#..##.',
-    ]);
-    const boxes = segmentGlyphs(mask);
-    expect(boxes.length).toBe(3);
-    expect(boxes[0].x).toBeLessThan(boxes[1].x);
-  });
-});
-
 describe('extractGlyphs', () => {
   it('trims disconnected vertical noise before splitting a wide glyph run', () => {
     const w = 20;
@@ -126,28 +109,6 @@ describe('clusterGlyphBoxes', () => {
   });
 });
 
-describe('normalizeGlyph and matchGlyph', () => {
-  it('recognizes a glyph against a template built from itself', () => {
-    const mask = maskOf(['####', '#..#', '#..#', '####']);
-    const bits = normalizeGlyph(mask, { x: 0, y: 0, w: 4, h: 4 });
-    const template = { char: '0', bits: Array.from(bits).join(''), hFrac: 1 };
-    expect(matchGlyph(bits, 1, [template])).toBe('0');
-  });
-
-  it('returns null when nothing is close', () => {
-    const empty = new Uint8Array(256);
-    const full = { char: '8', bits: '9'.repeat(256), hFrac: 1 };
-    expect(matchGlyph(empty, 1, [full])).toBeNull();
-  });
-
-  it('rejects templates from a different relative height (a % circle is not a 0)', () => {
-    const mask = maskOf(['####', '#..#', '#..#', '####']);
-    const bits = normalizeGlyph(mask, { x: 0, y: 0, w: 4, h: 4 });
-    const template = { char: '0', bits: Array.from(bits).join(''), hFrac: 1 };
-    expect(matchGlyph(bits, 0.35, [template])).toBeNull();
-  });
-});
-
 describe('normalizeGlyph quantization', () => {
   it('reports partial cell coverage as intermediate levels', () => {
     // 24x24 checkerboard onto a 16x16 grid (1.5px cells): every cell straddles
@@ -159,24 +120,6 @@ describe('normalizeGlyph quantization', () => {
     const levels = normalizeGlyph(mask, { x: 0, y: 0, w: 24, h: 24 });
     expect(Math.max(...levels)).toBeLessThanOrEqual(9);
     expect(levels.some((v) => v > 0 && v < 9)).toBe(true);
-  });
-});
-
-describe('matchGlyph margin rule', () => {
-  const glyph = (fill: number) => new Uint8Array(256).fill(fill);
-  const tpl = (char: string, fill: number) => ({ char, bits: Array.from(glyph(fill)).join(''), hFrac: 1 });
-
-  it('accepts a clear winner', () => {
-    expect(matchGlyph(glyph(9), 1, [tpl('8', 9), tpl('1', 0)])).toBe('8');
-  });
-
-  it('rejects when two different chars are nearly equally close', () => {
-    // glyph fill 5 sits between templates '1' (4) and '7' (6): margin too thin.
-    expect(matchGlyph(glyph(5), 1, [tpl('1', 4), tpl('7', 6)])).toBeNull();
-  });
-
-  it('is not blocked by near-duplicate templates of the SAME char', () => {
-    expect(matchGlyph(glyph(9), 1, [tpl('8', 9), tpl('8', 8), tpl('1', 0)])).toBe('8');
   });
 });
 

@@ -1,15 +1,20 @@
 import type { Descriptor, RgbaImage } from './types';
 
-export function grayResize(img: RgbaImage, w: number, h: number): Float64Array {
-  const out = new Float64Array(w * h);
-  for (let y = 0; y < h; y++) {
+function sampleGrid(img: RgbaImage, w: number, h: number, fn: (i: number, k: number) => void): void {
+  for (let y = 0, k = 0; y < h; y++) {
     const sy = Math.min(img.height - 1, Math.floor((y + 0.5) * img.height / h));
-    for (let x = 0; x < w; x++) {
+    for (let x = 0; x < w; x++, k++) {
       const sx = Math.min(img.width - 1, Math.floor((x + 0.5) * img.width / w));
-      const i = (sy * img.width + sx) * 4;
-      out[y * w + x] = 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
+      fn((sy * img.width + sx) * 4, k);
     }
   }
+}
+
+export function grayResize(img: RgbaImage, w: number, h: number): Float64Array {
+  const out = new Float64Array(w * h);
+  sampleGrid(img, w, h, (i, k) => {
+    out[k] = 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
+  });
   return out;
 }
 
@@ -31,25 +36,15 @@ export function hamming(a: string, b: string): number {
   return count;
 }
 
-function sampleGrid(img: RgbaImage, n: number, fn: (i: number) => void): void {
-  for (let y = 0; y < n; y++) {
-    const sy = Math.min(img.height - 1, Math.floor((y + 0.5) * img.height / n));
-    for (let x = 0; x < n; x++) {
-      const sx = Math.min(img.width - 1, Math.floor((x + 0.5) * img.width / n));
-      fn((sy * img.width + sx) * 4);
-    }
-  }
-}
-
 export function rgb16vec(img: RgbaImage): number[] {
   const out: number[] = [];
-  sampleGrid(img, 16, (i) => out.push(img.data[i], img.data[i + 1], img.data[i + 2]));
+  sampleGrid(img, 16, 16, (i) => out.push(img.data[i], img.data[i + 1], img.data[i + 2]));
   return out;
 }
 
 export function silhouette8(img: RgbaImage): number[] {
   const out: number[] = [];
-  sampleGrid(img, 8, (i) => out.push(img.data[i + 3] > 127 ? 1 : 0));
+  sampleGrid(img, 8, 8, (i) => out.push(img.data[i + 3] > 127 ? 1 : 0));
   return out;
 }
 

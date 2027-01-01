@@ -66,9 +66,9 @@ Add this package script:
 "sync:ios": "npm run build:mobile && cap sync ios"
 ```
 
-This mirrors `sync:android`: TypeScript and Vite build the application into `dist`, the ORT WebAssembly
-assets are vendored by the existing prebuild hook, and Capacitor copies the output and synchronizes
-native plugins into the Xcode project.
+This mirrors `sync:android`: TypeScript and Vite build the application into `dist` (including the
+bundled ORT WebAssembly asset), and Capacitor copies the output and synchronizes native plugins
+into the Xcode project.
 
 The app is opened through `ios/App/App.xcworkspace`, normally via `npx cap open ios`. The user then:
 

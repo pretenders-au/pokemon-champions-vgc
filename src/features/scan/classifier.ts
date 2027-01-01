@@ -74,10 +74,6 @@ async function loadClassifierUncached(baseUrl: string): Promise<Classifier | nul
   if (!classesRes.ok) throw new Error(`classes.json not found (HTTP ${classesRes.status})`);
   const classes: number[] = await classesRes.json();
 
-  // Override only the binary. The wasm entry already bundles its JS loader.
-  ort.env.wasm.wasmPaths = {
-    wasm: new URL(`${baseUrl}ort/ort-wasm-simd-threaded.wasm`, window.location.origin).href,
-  };
   ort.env.wasm.numThreads = 1;
 
   const session = await ort.InferenceSession.create(`${baseUrl}models/pokemon-sprite-net/model.onnx`);

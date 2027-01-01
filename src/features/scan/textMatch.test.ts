@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import { createCanvas } from 'canvas';
 import {
   makeTextRenderer, matchTextShape, shapeFromMask,
-  parseAtlas, composeAtlasMask, makeCellDecoder, matchTextAtlas, matchTextHybrid, ATLAS_ACCEPT,
+  parseAtlas, makeCellDecoder, matchTextAtlas, matchTextHybrid, ATLAS_ACCEPT,
 } from './textMatch';
+import { whiteMask } from './hpText';
 
 const render = makeTextRenderer((w, h) => createCanvas(w, h));
 
@@ -83,14 +84,15 @@ describe('glyph atlas cell decoding + hybrid matching', () => {
     expect(Array.from(g.bits.slice(8, 16))).toEqual([1, 0, 0, 0, 0, 0, 0, 1]); // ring row
   });
 
-  it('composeAtlasMask returns null when any char is uncovered', () => {
-    expect(composeAtlasMask(atlas(), 'IX')).toBeNull();
-    expect(composeAtlasMask(atlas(), 'IB')).not.toBeNull();
-  });
-
   it('decode: exact cells win with a near-perfect score; uncovered candidates are skipped', () => {
     const a = atlas();
-    const crop = composeAtlasMask(a, 'IB')!;
+    // Synthetic 'IB' crop: 4x32 bar at x=6..9 and 10x32 block at x=15..24 on a 28x36 canvas
+    const bits = new Uint8Array(28 * 36);
+    for (let y = 2; y < 34; y++) {
+      for (let x = 6; x < 10; x++) bits[y * 28 + x] = 1;
+      for (let x = 15; x < 25; x++) bits[y * 28 + x] = 1;
+    }
+    const crop = { bits, w: 28, h: 36 };
     const decode = makeCellDecoder(crop, a);
     const candidates = [
       { key: 'bi', label: 'BI' },
@@ -149,7 +151,6 @@ describe.skipIf(!fs.existsSync(GOLDEN_DIR))('golden text crops', () => {
   it('en-rental: every ability/item/move text matches top-1 among its slot candidates', async () => {
     const { loadPng } = await import('../../../scripts/hp-accuracy-core');
     const { detectPlayerPanels } = await import('./playerPanels');
-    const { textShapeAt } = await import('./textMatch');
     const golden = JSON.parse(fs.readFileSync('training/player-golden.json', 'utf8'))['en-rental'];
     const img = loadPng(`${GOLDEN_DIR}/${golden.movesImage}`);
     const det = detectPlayerPanels(img)!;
@@ -158,7 +159,7 @@ describe.skipIf(!fs.existsSync(GOLDEN_DIR))('golden text crops', () => {
       // decoy pool: every other golden value of the same field type
       const allMoves = golden.team.flatMap((t: any) => t.moves);
       const check = (box: any, target: string, pool: string[]) => {
-        const shape = textShapeAt(img, box);
+        const shape = shapeFromMask(whiteMask(img, box, 0.72));
         expect(shape, `${target} region has ink`).not.toBeNull();
         const cands = [...new Set([target, ...pool])].map(l => ({ key: l, label: l }));
         const top = matchTextShape(shape!, cands, render, 1)[0];

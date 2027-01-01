@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import type { RgbaImage } from './types';
 import { scanPlayerImage, rescanMovesPanelText } from './scanPlayerFrame';
 import { buildPlayerScanVocab, candidatesForLang } from '@/db/repositories/scan.repo';
-import { textShapeAt, matchTextShape } from './textMatch';
+import { shapeFromMask, matchTextShape } from './textMatch';
+import { whiteMask } from './hpText';
 
 function blank(w: number, h: number): RgbaImage {
   return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
@@ -118,7 +119,7 @@ describe.skipIf(!fs.existsSync(GOLDEN_DIR))('golden full-frame scans', () => {
       if (itemException) {
         // readTextField (production) caps candidates at topN=3; re-match at a
         // wider topN here only to measure the approved top-5 exception contract.
-        const shape = textShapeAt(img, det!.panels[slot].itemText!);
+        const shape = shapeFromMask(whiteMask(img, det!.panels[slot].itemText!, 0.72));
         const itemCandidates = matchTextShape(shape!, candidatesForLang(vocab.items, 'en'), nodeRender, itemException.withinTopN);
         const top1Score = itemCandidates[0]?.score ?? 0;
         const expectedIdx = itemCandidates.findIndex(c => c.key === itemException.expected);
@@ -168,7 +169,7 @@ describe.skipIf(!fs.existsSync(GOLDEN_DIR))('golden full-frame scans', () => {
       });
       const itemException = FULL_VOCAB_TOP1_EXCEPTIONS.find(e => e.slot === slot && e.field === 'item');
       if (itemException) {
-        const shape = textShapeAt(img, panel.itemText!);
+        const shape = shapeFromMask(whiteMask(img, panel.itemText!, 0.72));
         const itemCandidates = matchTextShape(shape!, candidatesForLang(vocab.items, 'en'), nodeRender, itemException.withinTopN);
         const top1Score = itemCandidates[0]?.score ?? 0;
         const expectedIdx = itemCandidates.findIndex(c => c.key === itemException.expected);
@@ -194,7 +195,7 @@ function readTextFieldForTest(
   img: RgbaImage, box: any, entries: any[], render: (t: string) => any,
 ) {
   if (!box) return null;
-  const shape = textShapeAt(img, box);
+  const shape = shapeFromMask(whiteMask(img, box, 0.72));
   if (!shape) return null;
   const byLang: any = {};
   for (const lang of ['en', 'ja', 'zh-Hant', 'zh-Hans'] as const) {

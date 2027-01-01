@@ -1,12 +1,14 @@
 import React from 'react';
-import { Sprite, Sheet, TypeBadge } from '@/design-system/arena';
+import { Icon, Sprite, Sheet, TypeBadge } from '@/design-system/arena';
 import PokemonImage from '@/components/atoms/PokemonImage';
 import type { FullPokemonDetail } from '@/components/organisms/PokemonDetailModal';
 import type { PokemonWithSpeeds } from './index';
 
 export interface ArenaSpeedTiersProps {
+  portrait: boolean;
   groups: { baseSpeed: number; pokemon: PokemonWithSpeeds[] }[];
   isLoading: boolean;
+  format: string;
   onSelect: (id: number) => void;
   detail: FullPokemonDetail | null;
   otherForms: { id: number; name: string }[];
@@ -14,6 +16,7 @@ export interface ArenaSpeedTiersProps {
   onFormSelect: (id: number) => void;
 }
 
+const LEGEND = 'Lv 50 · Max+ = 32 SP, boosting nature · Scarf ×1.5';
 const STATS: { label: string; key: keyof FullPokemonDetail }[] = [
   { label: 'HP', key: 'baseHp' }, { label: 'Atk', key: 'baseAttack' },
   { label: 'Def', key: 'baseDefense' }, { label: 'SpA', key: 'baseSpAtk' },
@@ -59,10 +62,13 @@ const Detail: React.FC<{ mon: FullPokemonDetail; forms: { id: number; name: stri
   </div>
 );
 
-const BenchBox: React.FC<{ label: string; value: number; accent?: boolean }> = ({ label, value, accent }) => (
-  <div style={{ padding: '5px 6px', borderRadius: 'var(--r-xs)', background: accent ? 'var(--accent-soft)' : 'var(--surface-inset)', border: `1px solid ${accent ? 'var(--accent-soft-line)' : 'var(--line-1)'}` }}>
-    <div style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: accent ? 'var(--accent)' : 'var(--ink-4)' }}>{label}</div>
-    <div style={{ fontFamily: 'var(--font-display)', fontSize: accent ? 13.5 : 13, fontWeight: accent ? 800 : 700, color: accent ? 'var(--accent)' : 'var(--ink-3)', marginTop: 1 }}>{value}</div>
+const BenchBox: React.FC<{ label: string; value: number; portrait: boolean; accent?: boolean }> = ({ label, value, portrait, accent }) => (
+  <div style={portrait
+    ? { padding: '5px 6px', borderRadius: 'var(--r-xs)', background: accent ? 'var(--accent-soft)' : 'var(--surface-inset)', border: `1px solid ${accent ? 'var(--accent-soft-line)' : 'var(--line-1)'}` }
+    : { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: accent ? 46 : 42, padding: '2px 8px', borderRadius: 'var(--r-xs)', background: accent ? 'var(--accent-soft)' : 'var(--surface-card)', border: `1px solid ${accent ? 'var(--accent-soft-line)' : 'var(--line-1)'}` }
+  }>
+    <div style={{ fontSize: portrait ? 8 : 7.5, fontWeight: 700, letterSpacing: portrait ? '0.03em' : '0.05em', textTransform: 'uppercase', color: accent ? 'var(--accent)' : 'var(--ink-4)' }}>{label}</div>
+    <div style={{ fontFamily: 'var(--font-display)', fontSize: portrait ? (accent ? 13.5 : 13) : (accent ? 14 : 12.5), fontWeight: accent ? 800 : 700, color: accent ? 'var(--accent)' : 'var(--ink-3)', ...(portrait ? { marginTop: 1 } : {}) }}>{value}</div>
   </div>
 );
 
@@ -78,44 +84,91 @@ const MemberRow: React.FC<{ mon: PokemonWithSpeeds; onClick: () => void }> = ({ 
   </button>
 );
 
+const MemberChip: React.FC<{ mon: PokemonWithSpeeds }> = ({ mon }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 13px 5px 6px', borderRadius: 999, background: 'var(--surface-inset)', border: '1px solid var(--line-2)' }}>
+    <div style={{ width: 30, height: 30, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--surface-card)', borderRadius: 8, overflow: 'hidden' }}>
+      <PokemonImage id={mon.id} name={mon.name} className="max-w-[90%] max-h-[90%] object-contain" />
+    </div>
+    <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-1)', whiteSpace: 'nowrap' }}>{mon.name}</span>
+  </div>
+);
+
 /**
- * Portrait Speed Tiers — the format's speed reference (design 4b, Format view):
- * one card per base-speed tier carrying its four shared benchmarks
- * (Min− / Max / Max+ / Scarf) with the member species listed below. Renders
- * inside ArenaShell's portrait frame (AppBar + bottom TabBar). Tapping a member
- * opens its detail sheet.
+ * Mobile Speed Tiers (portrait design 4b, landscape design 4a): one card per
+ * base-speed tier carrying its four shared benchmarks (Min− / Max / Max+ /
+ * Scarf). Portrait lists tappable members opening a detail sheet; landscape
+ * puts benchmarks in the card header and renders members as chips.
  */
-export const ArenaSpeedTiers: React.FC<ArenaSpeedTiersProps> = ({ groups, isLoading, onSelect, detail, otherForms, onCloseDetail, onFormSelect }) => {
-  if (isLoading) return <div style={{ padding: 'var(--sp-6) var(--gutter)', color: 'var(--ink-3)', textAlign: 'center' }}>Loading speed tiers…</div>;
+export const ArenaSpeedTiers: React.FC<ArenaSpeedTiersProps> = ({
+  portrait, groups, isLoading, format, onSelect, detail, otherForms, onCloseDetail, onFormSelect,
+}) => {
+  const cards = groups.map((g) => {
+    const b = g.pokemon[0];
+    const benchmarks = (
+      <>
+        <BenchBox label="Min−" value={b.minMinus} portrait={portrait} />
+        <BenchBox label="Max" value={b.maxNeutral} portrait={portrait} />
+        <BenchBox label="Max+" value={b.maxPlus} portrait={portrait} accent />
+        <BenchBox label="Scarf" value={Math.floor(b.maxPlus * 1.5)} portrait={portrait} />
+      </>
+    );
+    return (
+      <div key={g.baseSpeed} style={{ border: '1px solid var(--line-1)', background: 'var(--surface-card)', borderRadius: 'var(--r-md)', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: portrait ? 8 : 9, padding: portrait ? '9px 12px' : '8px 12px', ...(portrait ? {} : { background: 'var(--surface-inset)' }), borderBottom: '1px solid var(--line-1)' }}>
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: portrait ? 15 : 14, fontWeight: 800, color: 'var(--ink-1)', letterSpacing: 'var(--ls-tight)' }}>Base {g.baseSpeed}</span>
+          {g.pokemon.length > 1 && (
+            <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-soft-line)', borderRadius: 999, padding: '1px 7px' }}>×{g.pokemon.length}</span>
+          )}
+          {!portrait && (
+            <>
+              <span style={{ flex: 1 }} />
+              <div style={{ display: 'flex', gap: 6, alignItems: 'stretch' }}>{benchmarks}</div>
+            </>
+          )}
+        </div>
+        {portrait && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 5, padding: '10px 12px 0' }}>{benchmarks}</div>
+        )}
+        <div style={portrait ? { display: 'flex', flexDirection: 'column', gap: 6, padding: '11px 12px' } : { display: 'flex', flexWrap: 'wrap', gap: 7, padding: '10px 12px' }}>
+          {g.pokemon.map((m) => (portrait ? <MemberRow key={m.id} mon={m} onClick={() => onSelect(m.id)} /> : <MemberChip key={m.id} mon={m} />))}
+        </div>
+      </div>
+    );
+  });
+
+  if (portrait) {
+    if (isLoading) return <div style={{ padding: 'var(--sp-6) var(--gutter)', color: 'var(--ink-3)', textAlign: 'center' }}>Loading speed tiers…</div>;
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px var(--gutter) var(--sp-7)' }}>
+        {cards}
+        <div style={{ fontSize: 10, color: 'var(--ink-4)', textAlign: 'center', paddingTop: 2 }}>{LEGEND}</div>
+        <Sheet open={!!detail} onClose={onCloseDetail} title={detail?.nameEn ?? ''}>
+          {detail && <Detail mon={detail} forms={otherForms} onFormSelect={onFormSelect} />}
+        </Sheet>
+      </div>
+    );
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px var(--gutter) var(--sp-7)' }}>
-      {groups.map((g) => {
-        const b = g.pokemon[0];
-        const scarf = Math.floor(b.maxPlus * 1.5);
-        return (
-          <div key={g.baseSpeed} style={{ border: '1px solid var(--line-1)', background: 'var(--surface-card)', borderRadius: 'var(--r-md)', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderBottom: '1px solid var(--line-1)' }}>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 800, color: 'var(--ink-1)', letterSpacing: 'var(--ls-tight)' }}>Base {g.baseSpeed}</span>
-              {g.pokemon.length > 1 && (
-                <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-soft-line)', borderRadius: 999, padding: '1px 7px' }}>×{g.pokemon.length}</span>
-              )}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 5, padding: '10px 12px 0' }}>
-              <BenchBox label="Min−" value={b.minMinus} />
-              <BenchBox label="Max" value={b.maxNeutral} />
-              <BenchBox label="Max+" value={b.maxPlus} accent />
-              <BenchBox label="Scarf" value={scarf} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '11px 12px' }}>
-              {g.pokemon.map((m) => <MemberRow key={m.id} mon={m} onClick={() => onSelect(m.id)} />)}
-            </div>
-          </div>
-        );
-      })}
-      <div style={{ fontSize: 10, color: 'var(--ink-4)', textAlign: 'center', paddingTop: 2 }}>Lv 50 · Max+ = 32 SP, boosting nature · Scarf ×1.5</div>
-      <Sheet open={!!detail} onClose={onCloseDetail} title={detail?.nameEn ?? ''}>
-        {detail && <Detail mon={detail} forms={otherForms} onFormSelect={onFormSelect} />}
-      </Sheet>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--bg-page)' }}>
+      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 11, padding: '10px 16px', borderBottom: '1px solid var(--line-1)' }}>
+        <Icon name="gauge" size={18} color="var(--accent)" />
+        <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700, color: 'var(--ink-1)' }}>Speed tiers</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink-4)' }}>· {format}</span>
+      </div>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '10px 16px 14px' }}>
+        {isLoading ? (
+          <div style={{ padding: 'var(--sp-6)', color: 'var(--ink-3)', textAlign: 'center' }}>Loading speed tiers…</div>
+        ) : groups.length === 0 ? (
+          <div style={{ padding: 'var(--sp-6)', color: 'var(--ink-4)', textAlign: 'center' }}>No speed data found for {format}.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{cards}</div>
+        )}
+      </div>
+      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 16, padding: '8px 16px', borderTop: '1px solid var(--line-1)', background: 'var(--surface-sticky)' }}>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: 10, color: 'var(--ink-4)' }}>{LEGEND}</span>
+      </div>
     </div>
   );
 };
