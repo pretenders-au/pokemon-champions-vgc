@@ -22,11 +22,18 @@ export interface TeamWithMembers extends Team {
 // write starts from what is stored now, never from what this page read earlier.
 export const TEAMS_KEY = 'vgc_teams';
 
+/** A team keeps its Pokémon's base stats. Until 2027-01-02 the dex had the ordinary Floette's, not those of Champions' Eternal one. */
+const withEternalFloette = (c: PokemonConfig): PokemonConfig => c.selectedId !== 670 ? c
+  : { ...c, baseHp: 74, baseAtk: 65, baseDef: 67, baseSpa: 125, baseSpd: 128, baseSpe: 92 };
+
 const readAll = async (): Promise<TeamWithMembers[]> => {
   // A page stands still while it asks something, and hears what was saved elsewhere meanwhile only after giving the browser a turn.
   await new Promise((done) => setTimeout(done));
   return (JSON.parse(localStorage.getItem(TEAMS_KEY) ?? '[]') as TeamWithMembers[])
-    .map((t) => ({ ...t, createdAt: new Date(t.createdAt) }));
+    .map((t) => ({
+      ...t, createdAt: new Date(t.createdAt),
+      members: t.members.map((m) => ({ ...m, configuration: withEternalFloette(m.configuration) })),
+    }));
 };
 
 const writeAll = (teams: TeamWithMembers[]) => localStorage.setItem(TEAMS_KEY, JSON.stringify(teams));

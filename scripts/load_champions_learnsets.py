@@ -28,11 +28,7 @@ NAMES = {
     "meowstic-female": "meowsticf",
     "indeedee-female": "indeedeef",
     "basculegion-female": "basculegionf",
-    "floette": "floetteeternal",  # the only Floette in Champions
 }
-
-# In the dex's list of legal Pokémon, but not in Champions.
-NOT_IN_CHAMPIONS = {"patrat", "pikachu-alola-cap", "mr-mime-galar", "qwilfish-hisui"}
 
 
 def showdown_id(name):
@@ -58,8 +54,6 @@ def main():
 
     total = 0
     for pokemon_id, identifier in legal:
-        if identifier in NOT_IN_CHAMPIONS:
-            continue
         name = NAMES.get(identifier) or showdown_id(BARE.sub("", identifier))
         rows = [(pokemon_id, move_ids[move]) for move in learnsets[name]]
         before = conn.total_changes

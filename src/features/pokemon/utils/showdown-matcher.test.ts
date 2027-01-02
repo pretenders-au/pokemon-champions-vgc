@@ -63,7 +63,7 @@ describe('showdown-matcher', () => {
       { id: 10261, nameEn: 'Squawkabilly (Yellow Plumage)', nameZh: '怒鸚哥 (Yellow Plumage)' },
       { id: 666, nameEn: 'Vivillon', nameZh: '彩粉蝶' },
       { id: 711, nameEn: 'Gourgeist (Average)', nameZh: '南瓜怪人 (Average)' },
-      { id: 670, nameEn: 'Floette', nameZh: '花葉蒂' },
+      { id: 670, nameEn: 'Floette', nameZh: '花葉蒂', identifier: 'floette-eternal' },
       { id: 658, nameEn: 'Greninja', nameZh: '甲賀忍蛙' },
       { id: 128, nameEn: 'Tauros', nameZh: '肯泰羅' },
       { id: 10322, nameEn: 'Tatsugiri (Curly Mega)', nameZh: '米立龍 (Curly Mega)' },
@@ -87,8 +87,12 @@ describe('showdown-matcher', () => {
       expect(found('Greninja-Bond')).toBe('Greninja');
     });
 
+    it('is the Eternal Floette, the one in Champions, with or without its form', () => {
+      for (const name of ['Floette-Eternal', 'Floette']) expect(matchSpecies(name, dex)).toMatchObject({ isFuzzy: false, resolvedName: 'Floette' });
+    });
+
     it('is nobody when the form has stats or types of its own', () => {
-      for (const name of ['Gourgeist-Super', 'Floette-Eternal', 'Greninja-Ash', 'Tauros-Paldea-Aqua', 'Vivillon-Mega']) expect(found(name)).toBeNull();
+      for (const name of ['Gourgeist-Super', 'Greninja-Ash', 'Tauros-Paldea-Aqua', 'Vivillon-Mega']) expect(found(name)).toBeNull();
     });
 
     it('is exact when it is the dex name of a Mega', () => {
