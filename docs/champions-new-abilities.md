@@ -70,6 +70,11 @@ flinch), Flash Fire's boost surviving Mega Evolution (the app has no Flash Fire 
 Heatran's boost is never applied before or after), and Stalwart ignoring substitutes (the app
 has no Substitute).
 
+The rest of the Champions learnsets come from `scripts/load_champions_learnsets.py`: the imported
+ones are those of the Gen 8 and 9 games, and lacked 1,570 moves, Incineroar's Fake Out and Parting
+Shot among them. The player-team scan picks each move from the learnset, so it read those as
+something else.
+
 ## Sources
 
 - Dragonize / Mega Sol reveal — Serebii: https://x.com/SerebiiNet/status/2036444426906579390

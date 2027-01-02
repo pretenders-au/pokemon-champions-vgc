@@ -131,6 +131,31 @@ describe('Regulation M-D', () => {
   })
 })
 
+describe('Champions learnsets', () => {
+  const learnset = (pokemon: string) => q(`SELECT m.identifier FROM pokemon_moves pm
+    JOIN pokemon p ON p.id = pm.pokemon_id JOIN moves m ON m.id = pm.move_id
+    WHERE p.identifier = '${pokemon}' ORDER BY m.identifier`).flat()
+
+  it('has the Champions moves the Gen 8 and 9 games lack', () => {
+    for (const [pokemon, move] of [['blastoise', 'fake-out'], ['pikachu', 'volt-tackle'], ['simisear', 'heat-wave'],
+      ['ninetales-alola', 'freeze-dry'], ['maushold-family-of-four', 'bite'], ['meowstic-female', 'yawn'],
+      ['tauros-paldea-aqua-breed', 'megahorn'], ['squawkabilly-white-plumage', 'parting-shot'], ['floette', 'light-of-ruin']])
+      expect(learnset(pokemon), pokemon).toContain(move)
+  })
+
+  it('gives each Rotom appliance its own move, and not the others', () => {
+    const own = { heat: 'overheat', wash: 'hydro-pump', frost: 'blizzard', fan: 'air-slash', mow: 'leaf-storm' }
+    for (const form of Object.keys(own))
+      expect(learnset(`rotom-${form}`).filter((move) => Object.values(own).includes(move as string)), form)
+        .toEqual([own[form as keyof typeof own]])
+  })
+
+  it('teaches the female Pyroar what the male learns: it had no moves at all', () => {
+    expect(learnset('pyroar-male')).toContain('heat-wave')
+    expect(learnset('pyroar-female')).toEqual(expect.arrayContaining(['heat-wave', 'hyper-voice', 'protect']))
+  })
+})
+
 describe('Patch 1.3.0 balance changes', () => {
   it('raises the five moves to their new accuracy', () => {
     const rows = q(`SELECT identifier, accuracy FROM moves WHERE identifier IN
