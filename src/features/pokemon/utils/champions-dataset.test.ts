@@ -78,10 +78,10 @@ describe('Regulation M-D', () => {
   const legalIds = (name: string) => new Set(q(`SELECT fp.pokemon_id FROM format_pokemon fp
     JOIN formats f ON f.id = fp.format_id WHERE f.name = '${name}'`).map(([id]) => id as number))
 
-  it('contains all of M-C plus the 9 announced rows (Tatsugiri and Mega Tatsugiri are three forms each)', () => {
+  it('contains all of M-C plus 31 rows (Serebii lists 32: Greninja was already legal, and only gains Battle Bond)', () => {
     const mc = legalIds('Regulation M-C')
     const md = legalIds('Regulation M-D')
-    expect(md.size).toBe(mc.size + 9)
+    expect(md.size).toBe(mc.size + 31)
     for (const id of mc) expect(md.has(id)).toBe(true)
   })
 
@@ -97,16 +97,36 @@ describe('Regulation M-D', () => {
     }
   })
 
-  it('gives Mega Heatran Water Compaction and every Mega Tatsugiri the new Premium Grade', () => {
+  it('gives every newly usable Pokémon the Champions moves its imported learnset lacked', () => {
+    const learns = (pokemon: string, move: string) => q(`SELECT COUNT(*) FROM pokemon_moves pm
+      JOIN pokemon p ON p.id = pm.pokemon_id JOIN moves m ON m.id = pm.move_id
+      WHERE p.identifier = '${pokemon}' AND m.identifier = '${move}'`)[0][0]
+    for (const [pokemon, move] of [['kecleon', 'fake-out'], ['zangoose', 'belly-drum'], ['porygon-z', 'volt-switch'],
+      ['cryogonal', 'aurora-veil'], ['greninja', 'flip-turn'], ['tatsugiri-stretchy', 'rapid-spin']])
+      expect(learns(pokemon, move), `${pokemon} ${move}`).toBe(1)
+  })
+
+  it('offers Battle Bond on Greninja, after the abilities it already had', () => {
+    expect(q(`SELECT a.name_en FROM pokemon_abilities pa JOIN abilities a ON a.id = pa.ability_id
+      JOIN pokemon p ON p.id = pa.pokemon_id WHERE p.identifier = 'greninja' ORDER BY pa.slot`).flat())
+      .toEqual(['Torrent', 'Protean', 'Battle Bond'])
+  })
+
+  it('calls Porygon-Z by its name: the Z is not a form', () => {
+    expect(q(`SELECT name_en, name_ja, name_zh FROM pokemon WHERE identifier = 'porygon-z'`))
+      .toEqual([['Porygon-Z', 'ポリゴンＺ', '多邊獸Ｚ']])
+  })
+
+  it('gives Mega Heatran Water Compaction and every Mega Tatsugiri the new Special Order', () => {
     const rows = q(`SELECT p.identifier, a.name_en, a.name_zh FROM pokemon_abilities pa
       JOIN abilities a ON a.id = pa.ability_id JOIN pokemon p ON p.id = pa.pokemon_id
       WHERE p.identifier IN ('heatran-mega', 'tatsugiri-curly-mega', 'tatsugiri-droopy-mega',
         'tatsugiri-stretchy-mega') ORDER BY p.identifier`)
     expect(rows).toEqual([
       ['heatran-mega', 'Water Compaction', '遇水凝固'],
-      ['tatsugiri-curly-mega', 'Premium Grade', '特上'],
-      ['tatsugiri-droopy-mega', 'Premium Grade', '特上'],
-      ['tatsugiri-stretchy-mega', 'Premium Grade', '特上'],
+      ['tatsugiri-curly-mega', 'Special Order', '特上'],
+      ['tatsugiri-droopy-mega', 'Special Order', '特上'],
+      ['tatsugiri-stretchy-mega', 'Special Order', '特上'],
     ])
   })
 })

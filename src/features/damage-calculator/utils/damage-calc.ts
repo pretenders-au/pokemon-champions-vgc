@@ -141,7 +141,8 @@ export const mapToSmogonPokemon = (
   // inside calculate(), which rebuilds stats from evs + species.baseStats (not rawStats).
   const p = new Pokemon(gen, effectiveName, {
     level: 50,
-    ability: stateSide.activeAbility || undefined,
+    ability: stateSide.activeAbility?.replace('’', "'") || undefined, // the dex has Dragon’s Maw, the engine Dragon's Maw
+    abilityOn: stateSide.activeAbility === 'Slow Start', // it starts on, for five turns; the engine waits to be told
     item: stateSide.item || undefined,
     nature: bareNature(stateSide.nature) as any,
     boosts: stateSide.stages,

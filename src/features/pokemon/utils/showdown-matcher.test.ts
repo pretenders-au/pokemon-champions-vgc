@@ -83,6 +83,10 @@ describe('showdown-matcher', () => {
       expect(found('Squawkabilly-Yellow')).toBe('Squawkabilly (Yellow Plumage)');
     });
 
+    it('is the plain row for a form that differs only in its ability', () => {
+      expect(found('Greninja-Bond')).toBe('Greninja');
+    });
+
     it('is nobody when the form has stats or types of its own', () => {
       for (const name of ['Gourgeist-Super', 'Floette-Eternal', 'Greninja-Ash', 'Tauros-Paldea-Aqua', 'Vivillon-Mega']) expect(found(name)).toBeNull();
     });
@@ -96,11 +100,13 @@ describe('showdown-matcher', () => {
     const list = [
       { id: 411, nameEn: 'Bastiodon', nameZh: '護城龍' },
       { id: 923, nameEn: 'Pawmot', nameZh: '巴布土撥' },
+      { id: 474, nameEn: 'Porygon-Z', nameZh: '多邊獸Ｚ' },
       { id: 10239, nameEn: 'Hisuian Zoroark', nameZh: '洗翠的樣子 索羅亞克', identifier: 'zoroark-hisui' },
       { id: 10251, nameEn: 'Tauros (Paldea Aqua Breed)', nameZh: '肯泰羅', identifier: 'tauros-paldea-aqua-breed' },
     ];
     expect(matchSpecies('Gastrodon', list)).toBeNull();
     expect(matchSpecies('Pawmo', list)).toBeNull();
+    expect(matchSpecies('Porygon', list)).toBeNull();
     expect(matchSpecies('Zorua-Hisui', list)).toBeNull();
     expect(matchSpecies('Bastiodn', list)!.match.nameEn).toBe('Bastiodon');
     expect(matchSpecies('Tauros-Paldea-Aqua', list)!.match.nameEn).toBe('Tauros (Paldea Aqua Breed)');
