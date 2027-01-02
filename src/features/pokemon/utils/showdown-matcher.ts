@@ -126,12 +126,15 @@ const battleData = (s: (typeof engineSpecies)[number]) => JSON.stringify([s.type
 
 /**
  * `Vivillon` for `Vivillon-Ocean`, a form that only looks different. The damage engine has every form with
- * stats or types of its own, so this is null for a species that has one, like Gourgeist.
+ * stats or types of its own, so this is null for a species that has one, like Gourgeist. A form the engine
+ * has by name is compared by itself: `Greninja-Bond` is a Greninja with another ability, whatever its Mega is.
  */
 function speciesOfLook(query: string): string | null {
   if (/-(f|m|mega.*)$/i.test(query)) return null;
   const species = engineSpecies.find(s => !s.baseSpecies && query.toLowerCase().startsWith(`${s.name.toLowerCase()}-`));
-  const plain = species && engineSpecies.every(s => s.baseSpecies !== species.name || battleData(s) === battleData(species));
+  const named = engineSpecies.find(s => s.name.toLowerCase() === query.toLowerCase());
+  const forms = named ? [named] : engineSpecies.filter(s => s.baseSpecies === species?.name);
+  const plain = species && forms.every(s => battleData(s) === battleData(species));
   return plain ? species.name : null;
 }
 
@@ -198,9 +201,9 @@ export function matchSpecies(query: string, pokemonList: any[]): MatchResult<any
     if (plain) return { match: plain, originalQuery: query, resolvedName: plain.nameEn, isFuzzy: true };
 
     // Fuzzy matching English. A name that belongs to a Pokémon is no typo for another one: `Gastrodon`,
-    // which Champions doesn't have, is not `Bastiodon`.
+    // which Champions doesn't have, is not `Bastiodon`, and `Porygon` is not `Porygon-Z`.
     const named = engineSpecies.find(s => normalize(s.name) === normQuery);
-    const itself = named && new RegExp(`\\b${named.baseSpecies ?? named.name}\\b`);
+    const itself = named && new RegExp(`\\b${named.baseSpecies ?? named.name}\\b(?!-)`);
     const candidates = itself ? pokemonList.filter(p => itself.test(p.nameEn)) : pokemonList;
     const typo = closest(candidates, (p) => Math.max(
       getSimilarity(normQuery, normalize(p.nameEn)),
