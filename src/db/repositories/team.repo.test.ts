@@ -33,6 +33,14 @@ describe('team store', () => {
     expect(await names()).toEqual(['A', 'B', 'C', 'New', 'Renamed']);
   });
 
+  it('gives a Floette saved with the ordinary one\'s base stats those of the Eternal one', async () => {
+    const saved = { ...mon(670), baseHp: 54, baseAtk: 45, baseDef: 47, baseSpa: 75, baseSpd: 98, baseSpe: 52, spSpa: 32 };
+    const id = await repo.createTeam('Flowers', [saved, mon(445)]);
+    const [floette, garchomp] = (await repo.getTeamById(id))!.members.map((m) => m.configuration);
+    expect(floette).toEqual({ ...saved, baseHp: 74, baseAtk: 65, baseDef: 67, baseSpa: 125, baseSpd: 128, baseSpe: 92 });
+    expect(garchomp).toEqual(mon(445));
+  });
+
   it('lists the newest team first, with real dates and members in order', async () => {
     const at = (iso: string, name: string) => ({ id: name, name, createdAt: new Date(iso), members: [] });
     localStorage.setItem(TEAMS_KEY, JSON.stringify([at('2026-01-01', 'old'), at('2026-06-01', 'new')]));

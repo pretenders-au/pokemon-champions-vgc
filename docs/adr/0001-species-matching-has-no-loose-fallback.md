@@ -118,8 +118,9 @@ out (`Palafin (Zero)`). Team imports had never read those names.
   National Dex number, since other forms start at 10001.
 - **A form that only looks different is its species' row** (`Vivillon-Ocean`, `Maushold-Four`), or
   the row the dex has for that look (`Squawkabilly-Blue`). `@smogon/calc` lists every form with
-  stats or types of its own, so a species with one is left out of this rule: `Gourgeist-Super` and
-  `Floette-Eternal` stay unrecognised until the dex has their rows.
+  stats or types of its own, so a species with one is left out of this rule: `Gourgeist-Super`
+  stays unrecognised until the dex has its row. (`Floette-Eternal` did too, until 2027-01-02: the
+  dex's Floette is now the Eternal one, as in Champions.)
 
 This is not the rejected fallback: neither rule can give a form the numbers of another one.
 

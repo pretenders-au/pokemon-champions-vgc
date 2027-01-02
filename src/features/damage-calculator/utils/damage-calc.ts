@@ -71,6 +71,7 @@ export const normalizeSmogonName = (name: string): string => {
     'Mega Mewtwo Y': 'Mewtwo-Mega-Y',
     'Aegislash (Shield)': 'Aegislash-Shield',
     'Aegislash (Blade)': 'Aegislash-Blade',
+    'Floette': 'Floette-Eternal', // the one in Champions, and the holder Floettite knows
     // Smogon's Tatsugirinite only recognises these exact names as its holders; any other
     // name lets Knock Off take the 1.5x boost against the stone.
     'Tatsugiri (Curly)': 'Tatsugiri',

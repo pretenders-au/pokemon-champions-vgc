@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
 import Database from 'better-sqlite3'
 import { mapToSmogonPokemon, mapToSmogonMove, mapToSmogonField, calculateSmogonDamage } from '@/features/damage-calculator/utils/damage-calc'
+import { megaCycleTarget } from '@/features/damage-calculator/utils/mega'
 import { championsStat } from '@/features/pokemon/utils/champions-stats'
 
 const db = new Database('vgc_pokemon.db', { readonly: true })
@@ -39,6 +41,36 @@ describe('Champions dataset sanity', () => {
   })
 })
 
+
+describe('who is in Champions', () => {
+  const regulationsOf = (pokemon: string) => q(`SELECT f.name FROM format_pokemon fp JOIN formats f ON f.id = fp.format_id
+    JOIN pokemon p ON p.id = fp.pokemon_id WHERE p.identifier = '${pokemon}' ORDER BY f.name`).flat()
+
+  it('has Watchog, and not Patrat', () => {
+    expect(regulationsOf('watchog')).toEqual(['Regulation M-A', 'Regulation M-B', 'Regulation M-C', 'Regulation M-D'])
+    expect(regulationsOf('patrat')).toEqual([])
+  })
+
+  it('leaves out the forms of its Pokémon that are not in the game', () => {
+    for (const pokemon of ['pikachu-alola-cap', 'mr-mime-galar', 'qwilfish-hisui']) expect(regulationsOf(pokemon), pokemon).toEqual([])
+  })
+
+  it('has the Eternal Floette, with her stats and her Mega', () => {
+    expect(q(`SELECT p.id, name_en, base_hp, base_attack, base_defense, base_sp_atk, base_sp_def, base_speed, cs.uninvested
+      FROM pokemon p JOIN calculated_speeds cs ON cs.pokemon_id = p.id WHERE p.identifier = 'floette-eternal'`))
+      .toEqual([[670, 'Floette', 74, 65, 67, 125, 128, 92, 112]])
+    const list = db.prepare('SELECT id, identifier, name_en AS nameEn FROM pokemon').all() as never[]
+    expect(megaCycleTarget(670, list)?.nameEn).toBe('Mega Floette')
+    expect(megaCycleTarget(10296, list)?.nameEn).toBe('Floette')
+  })
+
+  it('has every Pokémon the scan can recognise', () => {
+    const legal = new Set(q('SELECT pokemon_id FROM format_pokemon').flat())
+    const classes: number[] = JSON.parse(fs.readFileSync('public/models/pokemon-sprite-net/classes.json', 'utf8'))
+    expect(classes).toContain(505)
+    expect(classes.filter((id) => !legal.has(id))).toEqual([4545]) // a Vileplume picture with a mistyped id, never offered
+  })
+})
 
 describe('Regulation M-C', () => {
   const legalIds = (name: string) => new Set(q(`SELECT fp.pokemon_id FROM format_pokemon fp
@@ -139,7 +171,7 @@ describe('Champions learnsets', () => {
   it('has the Champions moves the Gen 8 and 9 games lack', () => {
     for (const [pokemon, move] of [['blastoise', 'fake-out'], ['pikachu', 'volt-tackle'], ['simisear', 'heat-wave'],
       ['ninetales-alola', 'freeze-dry'], ['maushold-family-of-four', 'bite'], ['meowstic-female', 'yawn'],
-      ['tauros-paldea-aqua-breed', 'megahorn'], ['squawkabilly-white-plumage', 'parting-shot'], ['floette', 'light-of-ruin']])
+      ['tauros-paldea-aqua-breed', 'megahorn'], ['squawkabilly-white-plumage', 'parting-shot'], ['floette-eternal', 'light-of-ruin'], ['watchog', 'hypnosis']])
       expect(learnset(pokemon), pokemon).toContain(move)
   })
 
@@ -216,20 +248,20 @@ describe('Champions Mega flows into the engine', () => {
     expect(megaDmg).toBeGreaterThan(baseDmg)
   })
 
-  it('Knock Off is not boosted against any Tatsugiri holding Tatsugirinite (Mega Stones cannot be knocked off)', () => {
-    const names = q(`SELECT p.name_en, p.base_hp, p.base_defense FROM pokemon p
-      JOIN format_pokemon fp ON fp.pokemon_id = p.id JOIN formats f ON f.id = fp.format_id
-      WHERE f.name = 'Regulation M-D' AND p.identifier LIKE 'tatsugiri-%' ORDER BY p.id`)
-    expect(names).toHaveLength(6)
+  it('Knock Off is not boosted against a Floette or Tatsugiri holding its Mega Stone (it cannot be knocked off)', () => {
+    const names = q(`SELECT p.name_en, p.base_hp, p.base_defense, p.type1, p.type2, CASE WHEN p.identifier LIKE 'floette-%' THEN 'Floettite' ELSE 'Tatsugirinite' END
+      FROM pokemon p JOIN format_pokemon fp ON fp.pokemon_id = p.id JOIN formats f ON f.id = fp.format_id
+      WHERE f.name = 'Regulation M-D' AND (p.identifier LIKE 'tatsugiri-%' OR p.identifier LIKE 'floette-%') ORDER BY p.id`)
+    expect(names).toHaveLength(8)
     const attacker = mapToSmogonPokemon(stateFor(), 'TestDummy', 'dark', null)
     const move = mapToSmogonMove('Knock Off', false)
     const field = mapToSmogonField('None', false, false, false, 'None', false, {}, {})
-    for (const [name, hp, def] of names) {
+    for (const [name, hp, def, type1, type2, stone] of names) {
       const target = (item: string | null) => mapToSmogonPokemon(
-        stateFor({ baseHp: hp, baseDef: def, item }), name as string, 'dragon', 'water')
+        stateFor({ baseHp: hp, baseDef: def, item }), name as string, type1 as string, type2 as string | null)
       const dmg = (item: string | null) =>
         (calculateSmogonDamage(attacker, target(item), move, field).damage as number[])[0]
-      expect(dmg('Tatsugirinite'), name as string).toBe(dmg(null))
+      expect(dmg(stone as string), name as string).toBe(dmg(null))
     }
   })
 })
