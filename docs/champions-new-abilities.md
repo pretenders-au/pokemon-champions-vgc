@@ -9,7 +9,7 @@ models each (smogon/damage-calc master gained the M-B six in June 2026 and Aura 
 The app depends on `^0.12.0` and `damage-calc.ts` special-cases nothing. Until that release the app
 ran a vendored build of master.
 
-Regulation M-D adds an eighth, **Premium Grade** (Mega Tatsugiri), which 0.12.0 does not know. It
+Regulation M-D adds an eighth, **Special Order** (Mega Tatsugiri), which 0.12.0 does not know. It
 only raises Special Attack on entry, so the app leaves it to the user's stat stages rather than
 special-casing it (see the table).
 
@@ -32,7 +32,7 @@ Serebii/Bulbapedia — see Sources) and what the engine does with it.
 | **Piercing Drill** | Mega Excadrill | Contact moves hit a **protecting** target, dealing ¼ of the move's damage (everything but the protect is still triggered). | Modelled like Unseen Fist (hits through Protect). This app has no Protect state, so it never changes a number here. |
 | **Spicy Spray** | Mega Scovillain | When hit by a damaging move, **burns the attacker** (even on faint / through Substitute by the attacker; not while Scovillain itself is behind a Substitute). | Not modelled upstream either — correct, since it inflicts a status *after* the hit and never changes the incoming hit's damage. |
 | **Aura Guard** | Mega Lucario Z (Reg M-C) | Halves the damage the holder takes from **contact** moves. Long Reach contact moves bypass it. | Modelled: ×0.5 final modifier on contact moves, skipped for Long Reach — Fluffy's contact branch without Fluffy's Fire weakness. |
-| **Premium Grade** (とくじょう, 特上) | Mega Tatsugiri, all three forms (Reg M-D) | Raises the holder's Special Attack by 1 stage when it enters battle. | Unknown to 0.12.0 and ignored, so the boost is not applied: set +1 SpA in the stat stages. The English name comes from 52poke ahead of an official English listing; check it in game after 2026-12-02. |
+| **Special Order** (とくじょう, 特上) | Mega Tatsugiri, all three forms (Reg M-D) | Raises the holder's Special Attack by 1 stage when it enters battle. | Unknown to 0.12.0 and ignored, so the boost is not applied: set +1 SpA in the stat stages. |
 
 ## Implementation notes
 
@@ -41,6 +41,9 @@ Serebii/Bulbapedia — see Sources) and what the engine does with it.
   multipliers for Dragonize, Fire Mane and Mega Sol; an Eelevate→Levitate alias) were removed when
   the engine gained native support, because the engine now applies the same effects and the two
   together would have doubled them.
+- Two things it does translate: the dex's curly apostrophe becomes a straight one (Dragon’s Maw),
+  and Slow Start is passed as active, as it is for the holder's first five turns. Set +2 Attack to
+  see Regigigas after them.
 - `champions-abilities.test.ts` pins every effect above through `calculateSmogonDamage`, so an
   `@smogon/calc` upgrade cannot silently drop one.
 - After upgrading `@smogon/calc`, rerun `scripts/sync-champions-move-data.ts` (command in its
@@ -76,7 +79,8 @@ has no Substitute).
 - Piercing Drill — Bulbapedia: https://bulbapedia.bulbagarden.net/wiki/Piercing_Drill_(Ability)
 - Spicy Spray — Bulbapedia: https://bulbapedia.bulbagarden.net/wiki/Spicy_Spray_(Ability)
 - Aura Guard — Bulbapedia: https://bulbapedia.bulbagarden.net/wiki/Aura_Guard_(Ability)
-- Premium Grade — 52poke: https://wiki.52poke.com/wiki/特上（特性）; effect also in Serebii's reveal:
+- Special Order — Serebii: https://www.serebii.net/pokedex-champions/tatsugiri/; Chinese name from 52poke:
+  https://wiki.52poke.com/wiki/特上（特性）; reveal:
   https://x.com/SerebiiNet/status/2125409831808815252
 - Mega Heatran's Water Compaction — Serebii: https://www.serebii.net/pokemonchampions/megaabilities.shtml
 - Patch 1.3.0 — https://www.pokemon.com/us/news/pokemon-champions-balance-patch-update-december-2026

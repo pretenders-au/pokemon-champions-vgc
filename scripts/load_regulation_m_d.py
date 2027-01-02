@@ -1,10 +1,8 @@
 """Regulation M-D (2026-12-02 to 2027-03-03) for vgc_pokemon.db.
 
-The official announcement promises 24 newly usable Pokémon and four Megas but names only
-Heatran, Dondozo and Tatsugiri, plus Mega Heatran and Mega Tatsugiri; the rest appear in game
-(Recruit > Recruit Pokémon > Roster Info) once the regulation starts. Serebii's M-D page lists
-the same five. This loader covers those; extend NEWLY_USABLE and MEGA_ABILITIES when the full
-list is out.
+Serebii's M-D page lists 32 newly usable entries, the 24 Pokémon and four Megas the official
+announcement promised with Tatsugiri as three forms, and Showdown's Champions data has the same
+ones. Both agree with each other on every move, and with this DB on every base stat.
 
 One idempotent pass, in dependency order:
 
@@ -13,12 +11,15 @@ One idempotent pass, in dependency order:
    (the gap load_regulation_m_c.py closed for Toxtricity and Squawkabilly). Stats, types and
    abilities match Tatsugiri (Curly); the forms differ only in which stat Dondozo's Order Up
    raises.
-2. Mega abilities. Mega Heatran has Water Compaction (Serebii's Champions Mega ability list).
-   All three Mega Tatsugiri forms have Premium Grade, new to the game: +1 Special Attack on
-   entering battle. Names from 52poke (Chinese sourced to Nintendo); the English name is not
-   yet on an official English page.
-3. Legality. Seeded from M-C plus the rows below: Tatsugiri and Mega Tatsugiri are three
-   forms each, so the five announced entries are nine rows.
+2. Names. The import took the Z of Porygon-Z for a form and called it "Porygon-Z (Z)".
+3. Abilities. Mega Heatran has Water Compaction; the two Lati Megas already have Levitate. All
+   three Mega Tatsugiri forms have Special Order, new to the game: +1 Special Attack on entering
+   battle. Chinese name from 52poke (sourced to Nintendo). Greninja was already legal; what is
+   new is the one with Battle Bond, which has the same look, stats and Mega, so it is a third
+   ability here and not a second Greninja.
+4. Learnsets. Only the player-team scan reads them, to tell which move a line of text is. The
+   imported ones are those of the Gen 8 and 9 games; Champions added the moves below.
+5. Legality. Seeded from M-C plus the rows below: 31, as Greninja was there already.
 
 Run:  python3 scripts/load_regulation_m_d.py
 Then: npx tsx scripts/seed-calculated-speeds.ts && npx tsx scripts/build-app-data.ts
@@ -35,25 +36,69 @@ FORM_ROWS = [
     (10259, "tatsugiri-stretchy", "Stretchy", 978),
 ]
 
+# pokemon identifier -> name_en, name_ja, name_zh
+NAMES = {"porygon-z": ("Porygon-Z", "ポリゴンＺ", "多邊獸Ｚ")}
+
 # The one ability new to the game in M-D: identifier, name_en, name_ja, name_zh, name_zh_hans
-# (52poke, https://wiki.52poke.com/wiki/特上（特性）).
-PREMIUM_GRADE = ("premium-grade", "Premium Grade", "とくじょう", "特上", "特上")
+# (52poke, https://wiki.52poke.com/wiki/特上（特性）). Until the English name was out it was stored
+# under a translation of the Chinese one.
+SPECIAL_ORDER = ("special-order", "Special Order", "とくじょう", "特上", "特上")
+SPECIAL_ORDER_WAS = "premium-grade"
 
 # pokemon identifier -> Champions ability
 MEGA_ABILITIES = {
     "heatran-mega": "Water Compaction",
-    "tatsugiri-curly-mega": "Premium Grade",
-    "tatsugiri-droopy-mega": "Premium Grade",
-    "tatsugiri-stretchy-mega": "Premium Grade",
+    "tatsugiri-curly-mega": "Special Order",
+    "tatsugiri-droopy-mega": "Special Order",
+    "tatsugiri-stretchy-mega": "Special Order",
 }
 
-# Officially announced M-D additions, as dex identifiers.
+# Serebii's list, as dex identifiers, without Greninja (see 3 above).
 NEWLY_USABLE = [
+    "grumpig", "flygon", "zangoose", "seviper", "kecleon",
+    "regirock", "regice", "registeel",
+    "latias", "latias-mega", "latios", "latios-mega",
+    "porygon-z",
     "heatran", "heatran-mega",
+    "regigigas", "cryogonal", "cobalion", "terrakion", "virizion",
+    "regieleki", "regidrago", "grafaiai", "flamigo",
     "dondozo",
     "tatsugiri-curly", "tatsugiri-droopy", "tatsugiri-stretchy",
     "tatsugiri-curly-mega", "tatsugiri-droopy-mega", "tatsugiri-stretchy-mega",
 ]
+
+TATSUGIRI_MOVES = ["counter", "rapid-spin", "triple-axel"]
+
+# pokemon identifier -> moves it learns in Champions that the imported learnset lacks
+LEARNSET = {
+    "grumpig": ["ally-switch", "extrasensory", "hypnosis", "mirror-coat", "round", "simple-beam", "whirlwind"],
+    "flygon": ["first-impression", "flail", "quick-attack"],
+    "zangoose": ["belly-drum", "counter", "disable", "double-hit", "fake-out", "feint", "final-gambit",
+                 "flail", "night-slash", "quick-guard", "round", "snore"],
+    "seviper": ["assurance", "brutal-swing", "final-gambit", "power-whip", "round", "scale-shot", "snore",
+                "spit-up", "stockpile", "swallow", "switcheroo"],
+    "kecleon": ["body-slam", "fake-out", "fire-punch", "first-impression", "ice-punch", "icy-wind",
+                "knock-off", "low-kick", "mega-kick", "power-whip", "round", "scale-shot", "snore",
+                "thunder-punch", "trick", "wonder-room"],
+    "regirock": ["counter"],
+    "regice": ["mirror-coat"],
+    "registeel": ["metal-burst"],
+    "latios": ["wish"],
+    "porygon-z": ["confuse-ray", "metal-sound", "self-destruct", "volt-switch"],
+    "cryogonal": ["aurora-veil", "explosion", "frost-breath"],
+    "terrakion": ["head-smash"],
+    "virizion": ["horn-leech"],
+    "greninja": ["bounce", "brutal-swing", "counter", "dive", "flip-turn", "round", "skitter-smack",
+                 "snore", "switcheroo"],
+    "regieleki": ["safeguard"],
+    "regidrago": ["safeguard"],
+    "grafaiai": ["bite", "copycat", "cross-poison", "parting-shot", "swagger", "toxic-spikes"],
+    "flamigo": ["double-team", "quick-guard", "sky-attack"],
+    "dondozo": ["iron-tail", "thrash"],
+    "tatsugiri-curly": TATSUGIRI_MOVES,
+    "tatsugiri-droopy": TATSUGIRI_MOVES,
+    "tatsugiri-stretchy": TATSUGIRI_MOVES,
+}
 
 
 def pokemon_id(cur, identifier):
@@ -97,8 +142,17 @@ def ability_id(cur, name):
     return row[0]
 
 
-def add_mega_abilities(cur):
-    ident, en, ja, zh, zh_hans = PREMIUM_GRADE
+def fix_names(cur):
+    for ident, names in NAMES.items():
+        cur.execute("UPDATE pokemon SET name_en = ?, name_ja = ?, name_zh = ? WHERE id = ?",
+                    (*names, pokemon_id(cur, ident)))
+        print(f"  {ident}: {', '.join(names)}")
+
+
+def add_abilities(cur):
+    ident, en, ja, zh, zh_hans = SPECIAL_ORDER
+    cur.execute("UPDATE abilities SET identifier = ?, name_en = ? WHERE identifier = ?",
+                (ident, en, SPECIAL_ORDER_WAS))
     if not cur.execute("SELECT 1 FROM abilities WHERE identifier = ?", (ident,)).fetchone():
         new_id = cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM abilities").fetchone()[0]
         cur.execute(
@@ -110,6 +164,21 @@ def add_mega_abilities(cur):
             "INSERT OR IGNORE INTO pokemon_abilities (pokemon_id, ability_id, is_hidden, slot)"
             " VALUES (?, ?, 0, 1)", (pokemon_id(cur, ident), ability_id(cur, ability)))
         print(f"  {ident} -> {ability}")
+    cur.execute(
+        "INSERT OR IGNORE INTO pokemon_abilities (pokemon_id, ability_id, is_hidden, slot)"
+        " VALUES (?, ?, 0, 4)", (pokemon_id(cur, "greninja"), ability_id(cur, "Battle Bond")))
+    print("  greninja + Battle Bond")
+
+
+def add_learnsets(cur):
+    for ident, moves in LEARNSET.items():
+        for move in moves:
+            row = cur.execute("SELECT id FROM moves WHERE identifier = ?", (move,)).fetchone()
+            if not row:
+                raise SystemExit(f"no moves row for {move!r}")
+            cur.execute("INSERT OR IGNORE INTO pokemon_moves (pokemon_id, move_id) VALUES (?, ?)",
+                        (pokemon_id(cur, ident), row[0]))
+    print(f"  {sum(map(len, LEARNSET.values()))} moves for {len(LEARNSET)} Pokémon")
 
 
 def add_legality(cur):
@@ -144,8 +213,12 @@ def main():
     cur = conn.cursor()
     print("form rows")
     add_form_rows(cur)
-    print("mega abilities")
-    add_mega_abilities(cur)
+    print("names")
+    fix_names(cur)
+    print("abilities")
+    add_abilities(cur)
+    print("learnsets")
+    add_learnsets(cur)
     print("legality")
     add_legality(cur)
     conn.commit()

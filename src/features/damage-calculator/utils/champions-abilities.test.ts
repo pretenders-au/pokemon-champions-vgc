@@ -137,10 +137,24 @@ describe('Utility abilities with no damage-calc impact', () => {
     expect(abilityRatio('defender', 'Spicy Spray', 'grass', mon(null, 'A', 'normal'), 'Body Slam')).toBe(1)
   })
 
-  // Premium Grade (Mega Tatsugiri, Reg M-D) is +1 SpA on entering battle. @smogon/calc 0.12.0
+  // Special Order (Mega Tatsugiri, Reg M-D) is +1 SpA on entering battle. @smogon/calc 0.12.0
   // does not know it, so the user sets the +1 in the stat stages. If an upgrade starts applying
   // it, this fails: then check the app is not also asking for the manual +1.
-  it('Premium Grade does not boost a special move by itself (the +1 SpA is a manual stage)', () => {
-    expect(abilityRatio('attacker', 'Premium Grade', 'dragon', mon(null, 'D', 'normal'), 'Draco Meteor')).toBe(1)
+  it('Special Order does not boost a special move by itself (the +1 SpA is a manual stage)', () => {
+    expect(abilityRatio('attacker', 'Special Order', 'dragon', mon(null, 'D', 'normal'), 'Draco Meteor')).toBe(1)
+  })
+})
+
+describe('abilities of the Pokémon new in Regulation M-D', () => {
+  it("Dragon’s Maw boosts Dragon moves, though the dex spells it with another apostrophe than the engine", () => {
+    const target = mon(null, 'D', 'normal')
+    expect(abilityRatio('attacker', 'Dragon’s Maw', 'dragon', target, 'Dragon Claw')).toBeCloseTo(1.5, 1)
+    expect(abilityRatio('attacker', 'Dragon’s Maw', 'dragon', target, 'Body Slam')).toBe(1)
+  })
+
+  it('Slow Start halves physical moves only', () => {
+    const target = mon(null, 'D', 'normal')
+    expect(abilityRatio('attacker', 'Slow Start', 'normal', target, 'Body Slam')).toBeCloseTo(0.5, 1)
+    expect(abilityRatio('attacker', 'Slow Start', 'normal', target, 'Hyper Voice')).toBe(1)
   })
 })
